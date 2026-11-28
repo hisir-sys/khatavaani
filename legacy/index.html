@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KhataVaani – बोल दिया, लिख गया</title>
+<style>
+:root{--bg:#fbf7f0;--card:#fff;--ink:#1d1b16;--mute:#6f6a5f;--brand:#0f6b4f;--warn:#b3402a;--line:#e8e1d3}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,"Noto Sans Devanagari",sans-serif;display:flex;justify-content:center}
+main{width:100%;max-width:480px;padding:16px 16px 40px}
+header{display:flex;justify-content:space-between;align-items:center}
+h1{font-size:22px;margin:0}
+.sub,small{color:var(--mute);font-size:13px}
+button{font:inherit;cursor:pointer}
+.pill{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 12px}
+#mic{display:block;margin:22px auto 8px;width:120px;height:120px;border-radius:50%;border:0;background:var(--brand);color:#fff;font-size:44px;box-shadow:0 6px 18px #0f6b4f55}
+#mic.on{background:var(--warn);animation:p 1s infinite}
+@keyframes p{50%{transform:scale(1.07)}}
+#status{text-align:center;color:var(--mute);min-height:22px}
+#heard{text-align:center;font-style:italic;min-height:24px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0}
+#result{font-size:18px}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.btns button{background:var(--brand);color:#fff;border:0;border-radius:10px;padding:10px 14px}
+.btns button.alt{background:#eee;color:var(--ink)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.chips button{font-size:13px;background:#efe8d8;border:0;border-radius:8px;padding:6px 8px}
+form{display:flex;gap:8px}
+input{flex:1;font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px}
+nav{display:flex;gap:8px;margin:14px 0 6px}
+nav .pill.act{background:var(--ink);color:#fff}
+.item{display:flex;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
+.item:last-child{border:0}
+.amt{font-weight:700}.cr{color:var(--warn)}.pay{color:var(--brand)}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div><h1>🎙️ KhataVaani</h1><div class="sub">बोल दिया, लिख गया · <span id="badge"></span></div></div>
+    <button class="pill" id="lang">हिं</button>
+  </header>
+  <button id="mic" aria-label="Speak">🎤</button>
+  <div id="status"></div>
+  <div id="heard"></div>
+  <div class="card"><div id="result">माइक दबाइए और बोलिए: “रमेश को 240 रुपये का आटा उधार लिख दो”</div><div class="btns" id="btns"></div></div>
+  <form id="f"><input id="typed" placeholder="Or type here / यहाँ टाइप करें" autocomplete="off"><button class="pill">Send</button></form>
+  <div class="chips" id="chips"></div>
+  <nav><button class="pill act" data-tab="log">Entries</button><button class="pill" data-tab="dues">Dues</button></nav>
+  <div class="card" id="list"></div>
+  <p class="sub"><a href="#" id="reset">Reset demo data</a></p>
+</main>
+<script>
+/* ---------- 1. State, helpers ---------- */
+const $ = s => document.querySelector(s);
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;   // Chrome's speech-to-text
+let LANG = 'hi-IN', pending = null, tab = 'log', listening = false;
+let state = {customers: [], events: []};                                  // whole ledger lives here
+try { state = JSON.parse(localStorage.getItem('kv-state')) || state; } catch {}
+const persist = () => localStorage.setItem('kv-state', JSON.stringify(state));
+const T = (hi, en) => LANG === 'hi-IN' ? hi : en;                         // pick reply language
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const bal = n => state.events.filter(e => e.name === n).reduce((s, e) => s + e.delta, 0) / 100; // balance is DERIVED, never stored
+const dueList = () => state.customers.map(c => ({c, b: bal(c)})).filter(x => x.b > 0).sort((a, b) => b.b - a.b);
+const YES = t => /\b(haan|han|ha|yes|yeah|ok)\b|हाँ|हां|ठीक/.test(t);
+const NO = t => /\b(nahi|nahin|no|cancel)\b|नहीं|नही/.test(t);
+
+/* ---------- 2. Hindi/Hinglish text handling ---------- */
+// Chrome's hi-IN engine returns Devanagari, so names are converted to Latin for matching.
+const V = {'अ':'a','आ':'a','इ':'i','ई':'i','उ':'u','ऊ':'u','ए':'e','ऐ':'ai','ओ':'o','औ':'au'};
+const C = {'क':'k','ख':'kh','ग':'g','घ':'gh','च':'ch','छ':'chh','ज':'j','झ':'jh','ट':'t','ठ':'th','ड':'d','ढ':'dh','ण':'n','त':'t','थ':'th','द':'d','ध':'dh','न':'n','प':'p','फ':'f','ब':'b','भ':'bh','म':'m','य':'y','र':'r','ल':'l','व':'v','श':'sh','ष':'sh','स':'s','ह':'h'};
+const M = {'ा':'a','ि':'i','ी':'i','ु':'u','ू':'u','े':'e','ै':'ai','ो':'o','ौ':'au','ं':'n','ँ':'n','ः':'h'};
+function latin(s){
+  const cs = [...s]; let out = '';
+  cs.forEach((ch, i) => {
+    if (C[ch]) { out += C[ch]; if (C[cs[i + 1]]) out += 'a'; }            // inherent 'a' only before another consonant
+    else if (V[ch]) out += V[ch];
+    else if (M[ch]) out += M[ch];
+    else if (ch !== '्' && ch !== '़') out += ch;                           // skip halant / nukta
+  });
+  return out;
+}
+const key = s => latin(s).toLowerCase().replace(/[^a-z]/g, '');           // "रमेश" and "Ramesh" -> "ramesh"
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
+function lev(a, b){                                                       // edit distance for fuzzy names
+  const d = [...Array(b.length + 1).keys()];
+  for (let i = 1; i <= a.length; i++){ let p = d[0]; d[0] = i;
+    for (let j = 1; j <= b.length; j++){ const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, p + (a[i - 1] === b[j - 1] ? 0 : 1)); p = t; } }
+  return d[b.length];
+}
+const norm = t => t.replace(/(\d),(\d{3})/g, '$1$2').replace(/[०-९]/g, c => '०१२३४५६७८९'.indexOf(c))
+  .toLowerCase().replace(/[,।?!.]/g, ' ').replace(/\s+/g, ' ').trim();
+function amount(t){                                                       // digits first; a few spoken forms too
+  if (/dedh sau|डेढ़ सौ|डेढ सौ/.test(t)) return 150;
+  if (/dhai sau|ढाई सौ/.test(t)) return 250;
+  if (/sawa sau|सवा सौ/.test(t)) return 125;
+  const m = t.match(/(\d+)\s*(sau|सौ|hundred|hazaar|hazar|हज़ार|हजार|thousand)?/);
+  return m ? +m[1] * (!m[2] ? 1 : /sau|सौ|hundred/.test(m[2]) ? 100 : 1000) : 0;
+}
+
+/* ---------- 3. Intent parser (rules first: fast, free, predictable) ---------- */
+function parse(t){
+  const has = r => r.test(t);
+  const intent =
+    has(/yaad dila|याद दिला|remind/) ? 'REMIND' :
+    has(/galat|hatao|hata do|undo|गलत|हटाओ|हटा दो/) ? 'UNDO' :
+    has(/kiska kitna|sabka|किसका कितना|सबका|\bdues\b/) ? 'DUES' :
+    has(/hisaab|hisab|balance|हिसाब|बैलेंस|kitna baaki|कितना बाकी/) ? 'BALANCE' :
+    has(/\b(diye|diya|mile|mila|paid|pay|jama)\b|दिए|दिये|दिया|मिले|जमा|चुका/) ? 'PAYMENT' :
+    has(/udhaar|udhar|likh|\badd\b|उधार|लिख|जोड़/) ? 'CREDIT' : null;
+  if (!intent) return null;
+  const cur = t.match(/(\d+)\s*(?:rupaye|rupees|rupee|rs|₹|रुपये|रुपए|रूपये)/);   // prefer the number next to "rupaye"
+  const it = (t.match(/(?:\bka\b|\bki\b|\bke\b|का|की|के) (.+?) (?:udhaar|udhar|उधार|likh|लिख|\badd\b)/) || [])[1] || '';
+  const m = t.match(/(\S+) (?:ko|ne|ka|ki|को|ने|का|की) /);               // word before "ko/ne/ka" = name
+  const fresh = m && key(m[1]).length >= 3 && !/^(rupaye|rupees|rupee|rs|aur|kitna|kiska)$/.test(m[1]) ? cap(latin(m[1])) : '';
+  return {intent, amount: cur ? +cur[1] : amount(t), items: /^\d/.test(it) ? '' : it, fresh};
+}
+function who(t, fresh){                                                   // fuzzy-match spoken name to saved customers
+  const toks = t.split(' ').map(key).filter(k => k.length >= 3);
+  const r = state.customers.map(c => { const k = key(c);
+      return {c, d: Math.min(99, ...toks.map(x => lev(x, k))), max: k.length >= 6 ? 2 : 1}; })
+    .filter(x => x.d <= x.max).sort((a, b) => a.d - b.d);
+  if (!r.length) return fresh ? {fresh} : {};
+  if (r[0].d === 0 || !r[1] || r[1].d - r[0].d > 1) return {name: r[0].c};   // clear winner
+  return {pick: [r[0].c, r[1].c]};                                         // Ramesh vs Rakesh -> ask
+}
+
+/* ---------- 4. Tamper-evident ledger (append-only + hash chain) ---------- */
+async function sha(s){ const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }
+const body = e => JSON.stringify([e.id, e.name, e.type, e.delta, e.items, e.ts, e.clipHash, e.reverses]);
+async function addEvent({name, type, delta, items = '', clip = null, reverses = ''}){
+  const e = {id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, type, delta, items, ts: Date.now(), clipHash: clip ? await sha(clip) : '', reverses};
+  e.prevHash = state.events.length ? state.events.at(-1).hash : 'GENESIS';
+  e.hash = await sha(e.prevHash + body(e));                                // each entry locks in the one before it + its voice clip
+  if (clip) try { localStorage.setItem('kv-clip-' + e.id, clip); } catch {}
+  state.events.push(e); persist(); verify();
+  return e;
+}
+async function verify(){
+  let prev = 'GENESIS', ok = true;
+  for (const e of state.events){
+    if (e.prevHash !== prev || e.hash !== await sha(prev + body(e))) ok = false;
+    const c = e.clipHash && localStorage.getItem('kv-clip-' + e.id);
+    if (c && await sha(c) !== e.clipHash) ok = false;
+    prev = e.hash;
+  }
+  $('#badge').textContent = ok ? '✔ Record verified' : '⚠ Record altered';
+  $('#badge').style.color = ok ? 'var(--brand)' : 'var(--warn)';
+}
+
+/* ---------- 5. Reply / ask / render ---------- */
+function speak(t){ if (!window.speechSynthesis) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = LANG; speechSynthesis.speak(u); }
+function show(t, btns = []){
+  $('#result').textContent = t; const b = $('#btns'); b.innerHTML = '';
+  btns.forEach(x => { const el = document.createElement('button'); el.textContent = x.label; if (/^(नहीं|No)/.test(x.label)) el.className = 'alt'; el.onclick = x.run; b.append(el); });
+  speak(t); render();
+}
+const reply = (t, b) => { pending = null; show(t, b); };
+function ask(q, opts = [], free){                                          // a question the next utterance (or a tap) answers
+  pending = {opts, free};
+  show(q, opts.map(o => ({label: o.label, run: () => { pending = null; o.run(); }})));
+}
+function render(){
+  document.querySelectorAll('nav .pill').forEach(b => b.classList.toggle('act', b.dataset.tab === tab));
+  const when = ts => new Date(ts).toLocaleString('en-IN', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
+  $('#list').innerHTML = tab === 'log'
+    ? [...state.events].reverse().slice(0, 25).map(e => `<div class="item"><div><b>${esc(e.name)}</b> <small>${e.type === 'CREDIT' ? 'उधार' : e.type === 'PAYMENT' ? 'जमा' : 'हटाया'} · ${when(e.ts)}</small><br><small>${esc(e.items)}</small></div><div><span class="amt ${e.delta > 0 ? 'cr' : 'pay'}">${e.delta > 0 ? '+' : '−'}${Math.abs(e.delta) / 100}</span> ${e.clipHash && localStorage.getItem('kv-clip-' + e.id) ? `<button class="pill" data-clip="${e.id}">▶</button>` : ''}</div></div>`).join('') || '<small>कोई एंट्री नहीं</small>'
+    : dueList().map(x => `<div class="item"><div><b>${esc(x.c)}</b></div><div><span class="amt cr">₹${x.b}</span> <button class="pill" data-remind="${esc(x.c)}">📲</button></div></div>`).join('') || '<small>किसी का बाकी नहीं 🎉</small>';
+}
+const remind = n => window.open('https://wa.me/?text=' + encodeURIComponent(`नमस्ते ${n} जी, आपका ₹${bal(n)} बाकी है। कृपया सुविधा से दे दीजिए। धन्यवाद 🙏`), '_blank');
+
+/* ---------- 6. Command handling ---------- */
+async function handle(raw, clip){
+  const t = norm(raw);
+  $('#heard').textContent = '“' + raw + '”';
+  const pd = pending; pending = null;                                      // was the app waiting for an answer?
+  if (pd){ if (pd.free && pd.free(t)) return; const o = (pd.opts || []).find(o => o.test(t)); if (o) return o.run(); }
+  const p = parse(t);
+  if (!p) return reply(T('समझ नहीं आया। ऐसे बोलिए: “रमेश को 240 रुपये उधार लिख दो”', 'I did not understand. Try: “Ramesh ko 240 rupaye udhaar likh do”'));
+  if (p.intent === 'DUES'){ tab = 'dues'; const d = dueList();
+    return reply(d.length ? T(`${d.length} लोगों का बाकी है: `, `${d.length} customers owe money: `) + d.slice(0, 5).map(x => `${x.c} ${x.b}`).join(', ') : T('किसी का बाकी नहीं है।', 'Nobody owes anything.')); }
+  if (p.intent === 'UNDO') return undo();
+  const w = who(t, p.fresh);
+  if (w.name) return act(p, w.name, clip);
+  if (w.pick) return ask(T(`${w.pick[0]} या ${w.pick[1]}?`, `${w.pick[0]} or ${w.pick[1]}?`),
+    w.pick.map((n, i) => ({label: n, test: x => key(x).includes(key(n)) || (i ? /doosra|dusra|second|दूसरा/ : /pehla|pahla|first|पहला/).test(x), run: () => act(p, n, clip)})));
+  if (w.fresh) return ask(T(`नया ग्राहक ${w.fresh}? हाँ या नहीं?`, `New customer ${w.fresh}? Yes or no?`), [
+    {label: T('हाँ, जोड़ें', 'Yes, add'), test: YES, run: () => { state.customers.push(w.fresh); persist(); act(p, w.fresh, clip); }},
+    {label: T('नहीं', 'No'), test: NO, run: () => reply(T('ठीक है, रद्द।', 'Okay, cancelled.'))}]);
+  reply(T('किसका खाता? पहले नाम बोलिए, जैसे “रमेश को …”', 'Whose account? Say the name first, like “Ramesh ko …”'));
+}
+async function act(p, n, clip){
+  if (p.intent === 'BALANCE') return reply(T(`${n} का कुल बाकी ${bal(n)} रुपये है।`, `${n} owes ${bal(n)} rupees.`));
+  if (p.intent === 'REMIND') return reply(T(`${n} के लिए याद दिलाने का मैसेज तैयार है।`, `Reminder for ${n} is ready.`), [{label: '📲 WhatsApp', run: () => remind(n)}]);
+  if (!p.amount) return ask(T('कितने रुपये?', 'How many rupees?'), [], t => { const a = amount(t); if (!a) return false; act({...p, amount: a}, n, clip); return true; });
+  if (p.amount > 5000 && !p.ok) return ask(T(`${p.amount} रुपये बड़ी रकम है। सेव करूँ? हाँ बोलिए।`, `${p.amount} rupees is a large amount. Save it? Say yes.`), [
+    {label: T('हाँ, सेव करें', 'Yes, save'), test: YES, run: () => act({...p, ok: true}, n, clip)},
+    {label: T('नहीं', 'No'), test: NO, run: () => reply(T('रद्द किया।', 'Cancelled.'))}]);
+  const sign = p.intent === 'CREDIT' ? 1 : -1;
+  await addEvent({name: n, type: p.intent, delta: sign * p.amount * 100, items: p.items, clip});
+  const b = bal(n);                                                         // read-back = the instant error check at the counter
+  reply(sign > 0 ? T(`${n}, ${p.amount} रुपये जोड़े गए। कुल बाकी ${b} रुपये।`, `${n}, ${p.amount} rupees added. Total due ${b} rupees.`)
+                 : T(`${n} से ${p.amount} रुपये मिले। कुल बाकी ${b} रुपये।`, `${n} paid ${p.amount} rupees. Total due ${b} rupees.`));
+}
+async function undo(){                                                      // undo = a REVERSAL event, nothing is ever deleted
+  const done = new Set(state.events.filter(e => e.reverses).map(e => e.reverses));
+  const last = [...state.events].reverse().find(e => e.type !== 'REVERSAL' && !done.has(e.id));
+  if (!last) return reply(T('हटाने के लिए कोई एंट्री नहीं।', 'Nothing to undo.'));
+  await addEvent({name: last.name, type: 'REVERSAL', delta: -last.delta, reverses: last.id});
+  reply(T(`आख़िरी एंट्री (${last.name}, ${Math.abs(last.delta) / 100} रुपये) हटा दी गई।`, `Last entry (${last.name}, ${Math.abs(last.delta) / 100} rupees) removed.`));
+}
+
+/* ---------- 7. Microphone: speech-to-text + voice clip together ---------- */
+let rec, rc, stream, chunks, clipReady;
+async function startClip(){
+  try { stream = await navigator.mediaDevices.getUserMedia({audio: true}); chunks = []; rc = new MediaRecorder(stream); rc.ondataavailable = e => chunks.push(e.data); rc.start(); }
+  catch { rc = null; }                                                      // if the browser blocks it, entry is still saved (no clip)
+}
+const stopClip = () => new Promise(res => {
+  if (!rc || rc.state === 'inactive') return res(null);
+  rc.onstop = () => { stream.getTracks().forEach(t => t.stop()); const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(new Blob(chunks, {type: rc.mimeType})); };
+  rc.stop();
+});
+$('#mic').onclick = () => {
+  if (listening) return rec.stop();
+  if (!SR) return $('#status').textContent = T('आवाज़ के लिए Chrome चाहिए — या नीचे टाइप करें', 'Voice needs Chrome — or type below');
+  speechSynthesis.cancel(); clipReady = startClip();
+  rec = new SR(); rec.lang = LANG; rec.interimResults = true; rec.maxAlternatives = 3;
+  let alts = [], conf = 1, err = false;
+  rec.onstart = () => { listening = true; $('#mic').classList.add('on'); $('#status').textContent = T('सुन रहा हूँ…', 'Listening…'); };
+  rec.onresult = e => { const r = e.results[e.results.length - 1]; $('#heard').textContent = r[0].transcript; if (r.isFinal){ alts = [...r].map(a => a.transcript); conf = r[0].confidence; } };
+  rec.onerror = e => { err = true; $('#status').textContent = e.error === 'network' ? T('इंटरनेट नहीं है — नीचे टाइप करें', 'No internet — type below') : e.error === 'not-allowed' ? T('माइक की अनुमति दें, या नीचे टाइप करें', 'Allow the mic, or type below') : T('सुनाई नहीं दिया, फिर से बोलिए', 'Did not hear that — try again'); };
+  rec.onend = async () => {
+    listening = false; $('#mic').classList.remove('on'); if (!err) $('#status').textContent = '';
+    await clipReady; const clip = await stopClip();
+    if (!alts.length) return;
+    const text = alts.find(a => parse(norm(a))) || alts[0];                 // try the engine's other guesses too
+    if (conf > 0 && conf < 0.55){ $('#typed').value = text; return $('#status').textContent = T('पक्का नहीं हुआ — ठीक करके Send दबाइए', 'Not sure I heard right — fix it and press Send'); }  // low confidence: save nothing
+    handle(text, clip);
+  };
+  rec.start();
+};
+
+/* ---------- 8. Wiring + demo data ---------- */
+$('#f').onsubmit = e => { e.preventDefault(); const v = $('#typed').value.trim(); if (v){ $('#typed').value = ''; handle(v, null); } };
+['Ramesh ko 240 rupaye ka atta aur tel udhaar likh do', 'Ramesh ne 300 diye', 'Ramesh ka hisaab batao', 'Kiska kitna baaki hai?', 'Galat hai, hatao']
+  .forEach(s => { const b = document.createElement('button'); b.textContent = s; b.onclick = () => handle(s, null); $('#chips').append(b); });
+$('#lang').onclick = () => { LANG = LANG === 'hi-IN' ? 'en-IN' : 'hi-IN'; $('#lang').textContent = LANG === 'hi-IN' ? 'हिं' : 'EN'; };
+$('#reset').onclick = e => { e.preventDefault(); localStorage.clear(); location.reload(); };
+document.addEventListener('click', e => {
+  const c = e.target.closest('[data-clip]'); if (c) new Audio(localStorage.getItem('kv-clip-' + c.dataset.clip)).play();
+  const r = e.target.closest('[data-remind]'); if (r) remind(r.dataset.remind);
+  const t = e.target.closest('[data-tab]'); if (t){ tab = t.dataset.tab; render(); }
+});
+async function seed(){
+  state.customers = ['Ramesh', 'Rakesh', 'Sunita', 'Imran'];
+  for (const [name, a, items] of [['Ramesh', 540, 'atta, tel'], ['Rakesh', 450, 'chawal'], ['Sunita', 320, 'doodh, sabzi'], ['Imran', 150, 'chai patti']])
+    await addEvent({name, type: 'CREDIT', delta: a * 100, items});
+}
+(async () => { if (!state.events.length) await seed(); render(); verify(); })();
+</script>
+</body>
+</html>

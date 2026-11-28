@@ -1,0 +1,13 @@
+# Plain `docker compose up` works with no .env file: every variable has a default.
+services:
+  web:
+    build: .
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
