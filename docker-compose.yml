@@ -1,4 +1,3 @@
-# Plain `docker compose up` works with no .env file: every variable has a default.
 services:
   web:
     build: .

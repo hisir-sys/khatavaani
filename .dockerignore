@@ -3,8 +3,9 @@
 !.env.example
 node_modules
 dist
+out
+.next
 .git
-.expo
-.github
-*.md
-!README.md
+legacy
+tests
+*.log
