@@ -3,7 +3,10 @@
 // confirm new customers; require a spoken "haan" above ₹5,000.
 import { balanceOf, duesList, undoTarget, type Customer, type EventInput, type LedgerData, type LedgerEvent } from "./ledger";
 import { findAmount } from "./numbers";
+import { askAI, parseWithAI } from "./llm";
+import { ledgerSnapshot } from "./insights";
 import { nameFromFree, parseCommand, resolveName, type Intent, type Parsed } from "./parser";
+import { answerQuestion, helpReply } from "./qa";
 import { NO, YES, nkey, norm } from "./text";
 import { num, reminderText, waLink } from "./format";
 
@@ -32,7 +35,11 @@ export interface Reply {
   text: string;
   spoken?: string;
   tone: "ok" | "ask" | "info" | "warn" | "error";
-  intent?: Intent | "UNKNOWN";
+  intent?: Intent | "UNKNOWN" | "ANSWER" | "HELP";
+  /** where the answer came from: built-in rules, or the user's own AI key */
+  source?: "rules" | "ai";
+  /** tappable follow-up sentences; tapping one runs it as if it was spoken */
+  suggestions?: string[];
   name?: string;
   amount?: number;
   balance?: number;
@@ -88,11 +95,70 @@ export async function handleUtterance(raw: string, clip: ClipData | null, ctx: C
     if (hit) return hit.run();
   }
 
-  let p = parseCommand(t, customers(ctx));
-  if (!p && ctx.llmKey) p = await llmParse(raw, ctx);
-  if (!p) return { text: T(ctx, EXAMPLE_HI, EXAMPLE_EN), tone: "error", intent: "UNKNOWN" };
-  return dispatch(p, raw, clip, ctx);
+  // 1. questions about the khata, help, greetings, calculator (offline, rules)
+  const q = answerQuestion(t, raw, ctx);
+  if (q) return q;
+
+  // 2. ledger commands (offline, rules)
+  const p = parseCommand(t, customers(ctx));
+  if (p) return dispatch(p, raw, clip, ctx);
+
+  // 3. optional AI, only with the user's own key
+  if (ctx.llmKey) {
+    if (looksLikeCommand(t)) {
+      const ai = await parseWithAI(raw, ctx.llmKey);
+      if (ai) return confirmAI(ai, raw, clip, ctx);
+    }
+    const text = await askAI(raw, ledgerSnapshot(ctx.port.data()), ctx.llmKey);
+    if (text) return { text, tone: "info", intent: "ANSWER", source: "ai" };
+  }
+
+  // 4. honest "cannot answer"
+  return looksLikeCommand(t) ? notUnderstood(ctx) : cannotAnswer(ctx);
 }
+
+/** Has a number or a ledger verb: the person is probably trying to write an entry, not asking a question. */
+const looksLikeCommand = (raw: string) => {
+  const t = raw.replace(/\b(19|20)\d\d\b/g, " "); // a year is not an amount
+  return /\d|udhaar|udhar|उधार|likh|लिख|jama|जमा|\b(diye|diya|mile|mila)\b|दिए|दिया|मिले|rupaye|rupees|रुपये|रुपए/.test(t);
+};
+
+function notUnderstood(ctx: Ctx): Reply {
+  return {
+    text: T(ctx, EXAMPLE_HI, EXAMPLE_EN), tone: "error", intent: "UNKNOWN", source: "rules",
+    suggestions: ["Ramesh ko 240 rupaye ka atta udhaar likh do", "Ramesh ne 300 diye"],
+  };
+}
+
+function cannotAnswer(ctx: Ctx): Reply {
+  const keyHint = ctx.llmKey
+    ? ""
+    : T(ctx, " हर सवाल का जवाब देने के लिए सेटिंग में AI कुंजी जोड़ सकते हैं (कुंजी अभी सेट नहीं है)।", " To answer any question, you can add an AI key in Settings (key not set).");
+  return {
+    text: T(
+      ctx,
+      `माफ़ कीजिए, मैं इस सवाल का जवाब नहीं दे सकता। मैं आपके खाते, उधार, हिसाब और आँकड़ों में मदद कर सकता हूँ।${keyHint}`,
+      `Sorry, I cannot answer that question. I can help with your khata: entries, balances, dues and statistics.${keyHint}`,
+    ),
+    tone: "warn", intent: "UNKNOWN", source: "rules",
+    suggestions: ["Kiska kitna baaki hai?", "Sabse zyada udhaar kiska hai?", "Kaise use karun?"],
+    actions: ctx.llmKey ? undefined : [{ label: T(ctx, "AI कुंजी जोड़ें", "Add AI key"), route: "/settings" }],
+  };
+}
+
+/** An AI-derived command is never saved silently: the owner confirms it first. */
+function confirmAI(p: Parsed, raw: string, clip: ClipData | null, ctx: Ctx): Promise<Reply> | Reply {
+  if (p.intent !== "CREDIT" && p.intent !== "PAYMENT") return dispatch(p, raw, clip, ctx);
+  const what = p.intent === "CREDIT" ? T(ctx, "उधार", "credit") : T(ctx, "पेमेंट", "payment");
+  const label = `${p.name || "?"} · ${num(p.amount)} · ${what}`;
+  return {
+    text: T(ctx, `AI ने समझा: ${label}। सेव करूँ?`, `The AI understood: ${label}. Save it?`),
+    tone: "ask", intent: p.intent, source: "ai", name: p.name, amount: p.amount,
+    choices: [yes(ctx, () => dispatch(p, raw, clip, ctx), T(ctx, "हाँ, सेव करें", "Yes, save")), no(ctx)],
+  };
+}
+
+export { helpReply };
 
 async function dispatch(p: Parsed, raw: string, clip: ClipData | null, ctx: Ctx): Promise<Reply> {
   if (p.intent === "DUES") return dues(ctx);
@@ -234,29 +300,4 @@ async function act(p: Parsed, name: string, raw: string, clip: ClipData | null, 
       : T(ctx, `${name} से ${num(p.amount)} रुपये मिले। ${tail}`, `${name} paid ${num(p.amount)} rupees. ${tail}`),
     tone: "ok", intent: p.intent, name, amount: p.amount, balance: b, eventId: e.id,
   };
-}
-
-/** Optional LLM fallback. Only runs when the user pasted a key in Settings. Key is never stored in code. */
-async function llmParse(raw: string, ctx: Ctx): Promise<Parsed | null> {
-  try {
-    const res = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${ctx.llmKey}` },
-      body: JSON.stringify({
-        model: "gpt-4o-mini",
-        temperature: 0,
-        response_format: { type: "json_object" },
-        messages: [
-          { role: "system", content: 'Extract a kirana ledger command from Hindi/English/Hinglish. Reply JSON only: {"intent":"CREDIT|PAYMENT|BALANCE|DUES|UNDO|REMIND|NONE","name":"","amount":0,"items":""}. amount in rupees as a number.' },
-          { role: "user", content: raw },
-        ],
-      }),
-    });
-    if (!res.ok) return null;
-    const j = JSON.parse((await res.json()).choices?.[0]?.message?.content ?? "{}");
-    if (!["CREDIT", "PAYMENT", "BALANCE", "DUES", "UNDO", "REMIND"].includes(j.intent)) return null;
-    return { intent: j.intent, amount: Math.round(Number(j.amount) || 0), items: String(j.items ?? ""), name: String(j.name ?? ""), tokens: [] };
-  } catch {
-    return null;
-  }
 }

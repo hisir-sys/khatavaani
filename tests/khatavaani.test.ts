@@ -282,7 +282,8 @@ describe("conversation safety rules", () => {
   it("E11 unknown speech saves nothing", async () => {
     const m = memory(["Ramesh"]);
     const r = await m.say("aaj mausam bahut accha hai");
-    expect(r.tone).toBe("error");
+    expect(r.tone).toBe("warn"); // honest "I cannot answer that", nothing saved
+    expect(r.text).toMatch(/cannot answer|नहीं दे सकता/);
     expect(m.data.events).toHaveLength(0);
   });
   it("E12 balance of an unknown name does not create a customer", async () => {
