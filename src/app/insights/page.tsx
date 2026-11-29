@@ -82,7 +82,7 @@ export default function Insights() {
           <section className="kpis four" aria-label="Key numbers">
             <div className="kpi">
               <span className="lab">{t("आपको लेना है", "People owe you")}</span>
-              <span className="val" style={{ color: "var(--orange)" }}>{rupees(ins.outstanding)}</span>
+              <span className="val" style={{ color: "var(--red)" }}>{rupees(ins.outstanding)}</span>
               <span className="foot">{ins.debtors} {t("लोगों से", ins.debtors === 1 ? "person" : "people")}</span>
             </div>
             <div className="kpi">
@@ -125,11 +125,11 @@ export default function Insights() {
             <section className="card" aria-label="Given and received">
               <div className="headline">{t("दिया बनाम वापस मिला", "Given vs got back")}</div>
               <div className="legend" style={{ margin: "6px 0 10px" }}>
-                <span><i style={{ background: "var(--orange-fill)" }} />{t("उधार दिया", "Given on udhaar")}</span>
+                <span><i style={{ background: "var(--red-fill)" }} />{t("उधार दिया", "Given on udhaar")}</span>
                 <span><i style={{ background: "var(--green-fill)" }} />{t("वापस मिला", "Got back")}</span>
               </div>
               <BarsChart buckets={buckets} label={t("उधार दिया और वापस मिला", "Given on udhaar and received")} />
-              <p className="foot" style={{ marginTop: 6 }}>{t("हरा नारंगी से ऊँचा हो तो बहुत अच्छा।", "When green is taller than orange, that is great.")}</p>
+              <p className="foot" style={{ marginTop: 6 }}>{t("हरा लाल से ऊँचा हो तो बहुत अच्छा।", "When green is taller than red, that is great.")}</p>
             </section>
           </div>
 
@@ -140,7 +140,7 @@ export default function Insights() {
                 <p className="sub">{t("पिछले 30 दिन में कोई उधार नहीं दिया।", "No udhaar was given in the last 30 days.")}</p>
               ) : (
                 <div className="ring-wrap">
-                  <Ring percent={ins.collectionRate} color={ins.collectionRate >= 70 ? "var(--green-fill)" : ins.collectionRate >= 40 ? "var(--orange-fill)" : "var(--red-fill)"}>
+                  <Ring percent={ins.collectionRate} color={ins.collectionRate >= 70 ? "var(--green-fill)" : ins.collectionRate >= 40 ? "var(--red-fill)" : "var(--red-fill)"}>
                     <span className="big-num" style={{ fontSize: 26, fontWeight: 800 }}>{ins.collectionRate}%</span>
                   </Ring>
                   <p className="sub" style={{ fontSize: 17 }}>

@@ -10,21 +10,24 @@ import { Avatar, Icon } from "./ui";
 
 const PATTERN = [0.45, 0.75, 1, 0.7, 0.95, 0.6, 0.85, 0.5, 0.35];
 
-export function MicOrb({ status, level, onPress, blocked }: { status: Status; level: number; onPress: () => void; blocked: boolean }) {
+export function MicOrb({ status, level, onPress, blocked, flash, label }: { status: Status; level: number; onPress: () => void; blocked: boolean; flash?: "success" | "error" | null; label?: string }) {
   const live = status === "listening";
+  const state = flash === "success" ? "success" : flash === "error" ? "error" : live ? "listening" : status === "thinking" ? "thinking" : "idle";
   return (
-    <div className="orb-wrap">
-      <span className={`halo two ${live ? "live" : ""}`} />
+    <div className={`orb-wrap ${state}`}>
+      <span className="ring r1" /><span className="ring r2" /><span className="ring r3" />
       <span className={`halo ${live ? "live" : ""}`} />
-      <button type="button" onClick={onPress} aria-label={live ? "Stop listening" : "Speak"} aria-pressed={live} className={`orb ${live ? "live" : ""} ${blocked ? "off" : ""}`}>
-        {live || status === "thinking" ? (
+      <button type="button" onClick={onPress} aria-label={label ?? (live ? "Stop listening" : "Speak")} aria-pressed={live} className={`orb ${state} ${blocked ? "off" : ""}`}>
+        {state === "success" ? (
+          <Icon name="check" size={64} stroke={2.6} />
+        ) : live || status === "thinking" ? (
           <span className="wave" aria-hidden="true">
             {PATTERN.map((p, i) => (
               <i key={i} style={{ height: live ? 10 + (0.12 + level * 0.88) * 56 * p : 10 + p * 12, opacity: live ? 1 : 0.7 }} />
             ))}
           </span>
         ) : (
-          <Icon name="mic" size={58} stroke={1.9} />
+          <Icon name="mic" size={60} stroke={1.9} />
         )}
       </button>
     </div>
@@ -139,21 +142,23 @@ export function ClipButton({ id }: { id: string }) {
 }
 
 const KIND = {
-  CREDIT: { hi: "उधार", en: "Credit", bg: "var(--orange-fill)", icon: "rupee" },
+  CREDIT: { hi: "उधार", en: "Credit", bg: "var(--red-fill)", icon: "rupee" },
   PAYMENT: { hi: "जमा", en: "Payment", bg: "var(--green-fill)", icon: "check" },
   REVERSAL: { hi: "हटाया", en: "Reversed", bg: "#8e8e93", icon: "undo" },
 } as const;
 
 export function EntryRow({ e, reversed, showName = true }: { e: LedgerEvent; reversed?: boolean; showName?: boolean }) {
+  const { settings } = useStore();
+  const hi = settings.lang === "hi-IN";
   const k = KIND[e.type];
   return (
     <div className="row">
       <span className="icon-bubble" style={{ background: k.bg }}><Icon name={k.icon} size={18} stroke={2.2} /></span>
       <span className="grow">
         <span className="t" style={{ display: "block", textDecoration: reversed ? "line-through" : "none", opacity: reversed ? 0.55 : 1 }}>
-          {showName ? `${e.name} · ` : ""}{k.hi} <span className="mute" style={{ fontWeight: 500 }}>{k.en}</span>
+          {showName ? `${e.name} · ` : ""}{hi ? k.hi : k.en}
         </span>
-        <span className="s" style={{ display: "block" }}>{whenShort(e.ts)}{e.items ? ` · ${e.items}` : ""}{reversed ? " · reversed" : ""}</span>
+        <span className="s" style={{ display: "block" }}>{whenShort(e.ts)}{e.items ? ` · ${e.items}` : ""}{reversed ? (hi ? " · हटाया गया" : " · reversed") : ""}</span>
       </span>
       <span className={`amt ${e.delta > 0 ? "due" : "paid"}`} style={{ opacity: reversed ? 0.5 : 1 }}>
         {e.delta > 0 ? "+" : "−"}₹{num(e.delta / 100)}

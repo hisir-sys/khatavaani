@@ -64,7 +64,7 @@ export default function Verify() {
               const after = res && !res.ok && res.brokenIndex >= 0 && i > res.brokenIndex;
               return (
                 <div key={e.id} className="row" style={{ alignItems: "flex-start", background: bad ? "var(--red-soft)" : undefined }}>
-                  <span className="dot" style={{ marginTop: 8, background: bad ? "var(--red-fill)" : after ? "var(--orange-fill)" : "var(--green-fill)" }} />
+                  <span className="dot" style={{ marginTop: 8, background: bad ? "var(--red-fill)" : after ? "var(--red-fill)" : "var(--green-fill)" }} />
                   <span className="grow">
                     <span className="t" style={{ display: "block" }}>#{i + 1} · {e.name} · {e.type} · ₹{Math.abs(e.delta / 100)}</span>
                     <span className="s" style={{ display: "block" }}>{whenShort(e.ts)}</span>

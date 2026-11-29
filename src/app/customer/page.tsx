@@ -41,7 +41,7 @@ function Detail() {
             <div style={{ display: "grid", placeItems: "center" }}><Avatar name={name || "?"} size={76} /></div>
             <h1 className="title2" style={{ fontSize: 28, marginTop: 10 }}>{name}</h1>
             <div className="foot" style={{ marginTop: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.04em" }}>{bal < 0 ? t("एडवांस", "Advance") : t("कुल बाकी", "Balance due")}</div>
-            <div className="big-num" style={{ fontSize: 48, fontWeight: 800, letterSpacing: "-0.035em", lineHeight: 1.1, color: bal > 0 ? "var(--orange)" : "var(--green)" }}>{rupees(bal)}</div>
+            <div className="big-num" style={{ fontSize: 48, fontWeight: 800, letterSpacing: "-0.035em", lineHeight: 1.1, color: bal > 0 ? "var(--red)" : "var(--green)" }}>{rupees(bal)}</div>
             {stat && bal > 0 && (
               <div className="cluster" style={{ justifyContent: "center", marginTop: 10 }}>
                 <Trend change={stat.change7} /><span className="foot">{t("पिछले 7 दिन में", "in the last 7 days")}</span>

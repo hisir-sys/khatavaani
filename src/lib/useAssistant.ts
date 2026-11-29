@@ -5,7 +5,10 @@ import { haptic } from "./format";
 import { parseCommand } from "./parser";
 import { useStore } from "./store";
 import { norm } from "./text";
-import { ClipRecorder, WebSpeechEngine, micAvailable, speak, stopSpeaking } from "./voice";
+import { ClipRecorder, speak, stopSpeaking } from "./voice";
+import { VoiceController, type VoiceErrorCode } from "./voiceController";
+import { FAMILY_BANNER, NO_STT_FAMILIES, browserFamily, isAndroid, voiceMessage } from "./voiceEnv";
+import { EXAMPLES } from "./examples";
 
 export type Status = "idle" | "listening" | "thinking";
 
@@ -48,18 +51,34 @@ export function useAssistant() {
   const [typedOpen, setTypedOpen] = useState(false);
   const [voiceSupported, setVoiceSupported] = useState(true);
   const [micOk, setMicOk] = useState(true);
+  const [lastError, setLastError] = useState<VoiceErrorCode | "">("");
+  const [demoRunning, setDemoRunning] = useState(false);
+  const [flash, setFlash] = useState<"success" | "error" | null>(null);
+  const flashT = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const doFlash = useCallback((k: "success" | "error") => {
+    setFlash(k);
+    if (flashT.current) clearTimeout(flashT.current);
+    flashT.current = setTimeout(() => setFlash(null), k === "success" ? 1500 : 700);
+  }, []);
+  const demoStop = useRef(false);
+  const lastSpeech = useRef<Promise<void>>(Promise.resolve());
+  const noRecorder = useRef(false);
 
-  const engine = useMemo(() => new WebSpeechEngine(), []);
+  const engine = useMemo(() => new VoiceController(), []);
   const recorder = useRef(new ClipRecorder());
   const pending = useRef<Pending | null>(null);
-  const cfg = useRef({ lang: settings.lang, llmKey: settings.llmKey, speak: settings.speak, voiceURI: settings.voiceURI, rate: settings.rate });
-  cfg.current = { lang: settings.lang, llmKey: settings.llmKey, speak: settings.speak, voiceURI: settings.voiceURI, rate: settings.rate };
+  const cfg = useRef({ lang: settings.lang, llmKey: settings.llmKey, speak: settings.speak, voiceURI: settings.voiceURI, rate: settings.rate, speechLang: settings.speechLang || settings.lang });
+  cfg.current = { lang: settings.lang, llmKey: settings.llmKey, speak: settings.speak, voiceURI: settings.voiceURI, rate: settings.rate, speechLang: settings.speechLang || settings.lang };
   const customersRef = useRef(data.customers);
   customersRef.current = data.customers;
 
   useEffect(() => {
-    setVoiceSupported(engine.isSupported());
-    setMicOk(micAvailable());
+    // detected in an effect, never during render (Next.js prerenders this component on the server)
+    const ua = navigator.userAgent;
+    const fam = browserFamily(ua);
+    setVoiceSupported(engine.supported && !NO_STT_FAMILIES.includes(fam));
+    setMicOk(window.isSecureContext !== false);
+    noRecorder.current = isAndroid(ua); // on Android, recognition only: a second mic stream can kill recognition
   }, [engine]);
 
   const hi = settings.lang === "hi-IN";
@@ -69,15 +88,17 @@ export function useAssistant() {
     pending.current = r.choices || r.free ? { choices: r.choices, free: r.free } : null;
     setThread((th) => th.map((x) => (x.id === id ? { ...x, reply: r } : x)));
     setStatus("idle");
-    if (r.tone === "ok") haptic(18);
+    if (r.tone === "ok") { haptic(18); doFlash("success"); }
     if (r.tone === "error") {
+      doFlash("error");
       if (fromVoice) setFailures((f) => f + 1);
     } else setFailures(0);
     if (cfg.current.speak) {
       setSpeaking(true);
-      void speak(r.spoken ?? r.text, cfg.current.lang, { voiceURI: cfg.current.voiceURI, rate: cfg.current.rate }).then(() => setSpeaking(false));
-    }
-  }, []);
+      const p = speak(r.spoken ?? r.text, cfg.current.lang, { voiceURI: cfg.current.voiceURI, rate: cfg.current.rate }).then(() => setSpeaking(false));
+      lastSpeech.current = p;
+    } else lastSpeech.current = Promise.resolve();
+  }, [doFlash]);
 
   const begin = useCallback((said: string, voice: boolean) => {
     const id = ++turnId;
@@ -117,87 +138,131 @@ export function useAssistant() {
     await run(v, null, false);
   }, [run]);
 
-  const onMic = useCallback(async () => {
+  const handleHeard = useCallback(async (alts: string[], conf: number, clipP: Promise<ClipData | null>) => {
+    const clip = await clipP;
+    setLevel(0);
+    const text = alts.find((a) => parseCommand(norm(a), customersRef.current)) ?? alts[0];
+    if (conf > 0 && conf < 0.55) {
+      // not sure what was said: save nothing, put it in the box so the owner can fix it
+      setDraft(text);
+      setTypedOpen(true);
+      setStatus("idle");
+      setMicNote(t("पक्का नहीं हुआ। ठीक करके भेजें। कुछ सेव नहीं हुआ।", "Not sure I heard that right. Fix it and send. Nothing was saved."));
+      setFailures((f) => f + 1);
+      return;
+    }
+    setFailures(0);
+    await run(text, clip, true);
+  }, [run, t]);
+
+  /** Must stay synchronous up to engine.start(): Chrome only allows the mic inside the tap. */
+  const onMic = useCallback(() => {
     haptic(10);
+    if (demoRunning) return;
     if (status === "listening") {
       engine.stop();
       return;
     }
     if (status === "thinking") return;
-    if (!engine.isSupported()) {
-      setMicNote(t("इस ब्राउज़र में आवाज़ नहीं चलती। Chrome खोलें, या नीचे टाइप करें।", "Voice input is not available in this browser. Use Chrome, or type below."));
-      setFailures(2);
-      return;
-    }
-    if (typeof window !== "undefined" && !window.isSecureContext) {
-      setMicNote(t("माइक के लिए https या localhost चाहिए। नीचे टाइप करें।", "The microphone needs https or localhost. Type below instead."));
-      setFailures(2);
-      return;
-    }
     stopSpeaking();
-    let alts: string[] = [];
-    let conf = 1;
-    let err = "";
-    const rec = recorder.current.start(setLevel);
-    engine.start(cfg.current.lang, {
-      onStart: () => {
-        setStatus("listening");
-        setHeard("");
-        setMicNote("");
+    let recStarted: Promise<boolean> | null = null;
+    let heardAlts: string[] | null = null;
+    let heardConf = 1;
+    const started = engine.start(cfg.current.speechLang, {
+      onState: (s) => {
+        if (s === "listening") {
+          setStatus("listening");
+          setHeard("");
+          setMicNote("");
+        }
+      },
+      // the clip recorder is optional and only starts after the engine confirms it has the mic
+      onAudioStart: () => {
+        if (noRecorder.current) return;
+        recStarted = recorder.current.start(setLevel);
       },
       onInterim: (x) => setHeard(x),
-      onFinal: (a, c) => {
-        alts = a;
-        conf = c;
+      onRetry: () => setMicNote(""),
+      onResult: (r) => {
+        heardAlts = r.alternatives;
+        heardConf = r.confidence;
       },
       onError: (code) => {
-        err = code;
-        setMicNote(
-          code === "network" ? t("इंटरनेट नहीं है। नीचे टाइप करें।", "No internet. Type below instead.")
-          : code === "not-allowed" || code === "service-not-allowed" ? t("माइक की अनुमति दें, या नीचे टाइप करें।", "Allow the microphone, or type below.")
-          : code === "audio-capture" ? t("माइक नहीं मिला।", "No microphone found.")
-          : code === "no-speech" ? t("कुछ सुनाई नहीं दिया। फिर से बोलिए।", "I did not hear anything. Try again.")
-          : t("सुनाई नहीं दिया, फिर से बोलिए।", "Could not hear that. Try again."),
-        );
+        setLastError(code);
+        doFlash("error");
+        try { sessionStorage.setItem("kv-last-voice-error", code); } catch { /* ignore */ }
+        setMicNote(voiceMessage(code, cfg.current.lang === "hi-IN"));
       },
-      onEnd: async () => {
-        await rec;
-        const clip = await recorder.current.stop();
-        setLevel(0);
-        if (err) {
-          setStatus("idle");
-          setFailures((f) => f + (err === "network" || err === "not-allowed" ? 2 : 1));
+      onEnd: () => {
+        const clipP: Promise<ClipData | null> = (recStarted ?? Promise.resolve(false)).then(() => recorder.current.stop()).catch(() => null);
+        if (heardAlts) {
+          void handleHeard(heardAlts, heardConf, clipP);
           return;
         }
-        if (!alts.length) {
-          setStatus("idle");
-          setMicNote(t("कुछ सुनाई नहीं दिया। फिर से बोलिए।", "I did not hear anything. Try again."));
-          setFailures((f) => f + 1);
-          return;
-        }
-        const text = alts.find((a) => parseCommand(norm(a), customersRef.current)) ?? alts[0];
-        if (conf > 0 && conf < 0.55) {
-          // not sure what was said: save nothing, let the owner fix it
-          setDraft(text);
-          setTypedOpen(true);
-          setStatus("idle");
-          setMicNote(t("पक्का नहीं हुआ। ठीक करके भेजें। कुछ सेव नहीं हुआ।", "Not sure I heard that right. Fix it and send. Nothing was saved."));
-          setFailures((f) => f + 1);
-          return;
-        }
-        await run(text, clip, true);
+        void clipP.then(() => setLevel(0));
+        setStatus("idle");
+        setFailures((f) => f + 1);
       },
     });
-  }, [engine, run, status, t]);
+    if (!started) setStatus("idle");
+  }, [engine, status, handleHeard, demoRunning, doFlash]);
 
-  useEffect(() => () => { recorder.current.cancel(); engine.stop(); }, [engine]);
+  /** Demo mode: the three example sentences go through the real parser and ledger, with typing animation and spoken replies. */
+  const playDemo = useCallback(async () => {
+    if (demoRunning) {
+      demoStop.current = true;
+      return;
+    }
+    demoStop.current = false;
+    setDemoRunning(true);
+    setMicNote("");
+    stopSpeaking();
+    const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+    try {
+      for (const ex of EXAMPLES) {
+        if (demoStop.current) break;
+        setStatus("listening");
+        setHeard("");
+        for (let i = 1; i <= ex.text.length && !demoStop.current; i++) {
+          setHeard(ex.text.slice(0, i));
+          await wait(34);
+        }
+        if (demoStop.current) break;
+        await wait(350);
+        await run(ex.text, null, false);
+        await lastSpeech.current;
+        const confirm = pending.current?.choices?.find((c) => c.kind !== "cancel");
+        if (confirm && !demoStop.current) {
+          await wait(900);
+          await pickChoice(confirm);
+          await lastSpeech.current;
+        }
+        await wait(900);
+      }
+    } finally {
+      setStatus("idle");
+      setHeard("");
+      setDemoRunning(false);
+      demoStop.current = false;
+    }
+  }, [demoRunning, run, pickChoice]);
+
+  useEffect(() => {
+    // no recorder (Android, or demo): drive the waveform with a gentle synthetic level
+    if (status !== "listening" || !(noRecorder.current || demoRunning)) return;
+    const i = setInterval(() => setLevel(0.25 + Math.random() * 0.4), 120);
+    return () => clearInterval(i);
+  }, [status, demoRunning]);
+
+  useEffect(() => () => { recorder.current.cancel(); engine.abort(); }, [engine]);
 
   const showTyped = typedOpen || failures >= 2 || !voiceSupported || !micOk || !online;
   const voiceBlocked = !voiceSupported || !micOk;
 
   return {
     thread, speaking, heard, status, level, micNote, draft, setDraft, submitText, onMic, hi, pickChoice,
-    showTyped, typedOpen, setTypedOpen, failures, online, voiceBlocked, voiceSupported, micOk,
+    showTyped, typedOpen, setTypedOpen, failures, online, voiceBlocked, voiceSupported, micOk, lastError, demoRunning, playDemo, flash,
+    familyBanner: voiceSupported ? "" : (cfg.current.lang === "hi-IN" ? FAMILY_BANNER.hi : FAMILY_BANNER.en),
     clearThread: () => { setThread([]); pending.current = null; stopSpeaking(); setSpeaking(false); },
     stopTalking: () => { stopSpeaking(); setSpeaking(false); },
   };

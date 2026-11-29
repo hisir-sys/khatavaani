@@ -49,7 +49,7 @@ export default function Customers() {
 
       <section className="card rise">
         <div className="foot" style={{ fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.04em" }}>{t("कुल बाकी", "Total due")}</div>
-        <div className="big-num" style={{ fontSize: 46, fontWeight: 800, letterSpacing: "-0.035em", color: "var(--orange)", lineHeight: 1.1 }}>{rupees(total)}</div>
+        <div className="big-num" style={{ fontSize: 46, fontWeight: 800, letterSpacing: "-0.035em", color: "var(--red)", lineHeight: 1.1 }}>{rupees(total)}</div>
         <div className="sub">{t(`${dueCount} लोगों से`, `from ${dueCount} ${dueCount === 1 ? "customer" : "customers"}`)}</div>
       </section>
 

@@ -23,8 +23,12 @@ export interface Settings {
   voiceURI: string;
   /** speaking speed, 0.7 to 1.3 */
   rate: number;
+  /** language the microphone listens in ("" = same as lang). Any Indian language code, e.g. ta-IN */
+  speechLang: string;
+  /** demo ledger was loaded automatically once; never auto-load again after "Clear demo data" */
+  demoSeeded: boolean;
 }
-const DEFAULT_SETTINGS: Settings = { lang: "hi-IN", speak: true, theme: "auto", llmKey: "", onboarded: false, voiceURI: "", rate: 1 };
+const DEFAULT_SETTINGS: Settings = { lang: "en-IN", speak: true, theme: "auto", llmKey: "", onboarded: false, voiceURI: "", rate: 1, speechLang: "", demoSeeded: false };
 const EMPTY: LedgerData = { customers: [], events: [] };
 
 interface StoreCtx {
@@ -189,6 +193,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
     }
   }, [addEvent, commit, resetAll]);
+
+  // First visit: an empty app looks dead, so load the demo ledger once. "Clear demo data" never re-seeds.
+  useEffect(() => {
+    if (!ready || settings.demoSeeded) return;
+    const d = dataRef.current;
+    setSettings({ demoSeeded: true });
+    if (d.events.length === 0 && d.customers.length === 0) void loadDemo();
+  }, [ready, settings.demoSeeded, setSettings, loadDemo]);
 
   const verify = useCallback(
     () =>

@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type CSSProperties, type ElementType, type ReactNode } from "react";
+import { useStore } from "@/lib/store";
 
 /** Translucent chrome surface: blur + saturate + hairline + soft shadow (see .glass in globals.css).
  *  Used only for navigation, sheets and the mic halo, the way Apple uses material. */
@@ -13,14 +14,10 @@ export function GlassSurface({
   );
 }
 
-/** Hindi label with English secondary. */
+/** One language at a time: Hindi when the app language is Hindi, English otherwise (English is the base). */
 export function Bi({ hi, en, className = "" }: { hi: string; en: string; className?: string }) {
-  return (
-    <span className={`bi ${className}`}>
-      <span className="bi-hi">{hi}</span>
-      <span className="bi-en">{en}</span>
-    </span>
-  );
+  const { settings } = useStore();
+  return <span className={className}>{settings.lang === "hi-IN" ? hi : en}</span>;
 }
 
 // SF-Symbols-style line icons (original drawings, 24px grid, round caps).
@@ -71,8 +68,12 @@ export function Icon({ name, size = 24, className = "", stroke = 2 }: { name: st
   );
 }
 
-/** Large title that collapses into a compact glass nav bar once scrolled, like iOS. */
-export function PageHeader({ hi, en, right, back }: { hi: string; en: string; right?: ReactNode; back?: ReactNode }) {
+/** Large title that collapses into a compact glass nav bar once scrolled, like iOS.
+ *  Shows one language; `caption` is the optional small secondary line (Home only). */
+export function PageHeader({ hi, en, right, back, caption }: { hi: string; en: string; right?: ReactNode; back?: ReactNode; caption?: string }) {
+  const { settings } = useStore();
+  const isHi = settings.lang === "hi-IN";
+  const title = isHi ? hi : en.split(" · ")[0];
   const ref = useRef<HTMLHeadingElement>(null);
   const [compact, setCompact] = useState(false);
   useEffect(() => {
@@ -84,12 +85,12 @@ export function PageHeader({ hi, en, right, back }: { hi: string; en: string; ri
   }, []);
   return (
     <>
-      <div className={`navbar ${compact ? "on" : ""}`} aria-hidden="true">{hi} · {en}</div>
+      <div className={`navbar ${compact ? "on" : ""}`} aria-hidden="true">{title}</div>
       {back}
       <header className="page-head">
         <div>
-          <h1 className="large-title" ref={ref}>{hi}</h1>
-          <div className="subtitle">{en}</div>
+          <h1 className="large-title" ref={ref}>{title}</h1>
+          {caption ? <div className="subtitle" lang={isHi ? "en" : "hi"}>{caption}</div> : null}
         </div>
         {right}
       </header>

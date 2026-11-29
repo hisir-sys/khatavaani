@@ -40,7 +40,7 @@ function smooth(pts: [number, number][]): string {
 }
 
 /** Line + area chart of "how much people owe you" over time. Touch or hover to read a day. */
-export function AreaChart({ series, color = "var(--orange-fill)", label }: { series: DayPoint[]; color?: string; label: string }) {
+export function AreaChart({ series, color = "var(--red-fill)", label }: { series: DayPoint[]; color?: string; label: string }) {
   const id = useId().replace(/:/g, "");
   const [sel, setSel] = useState<number | null>(null);
   const W = 600, H = 230, L = 46, R = 14, T = 16, B = 30;
@@ -86,10 +86,10 @@ export function AreaChart({ series, color = "var(--orange-fill)", label }: { ser
       {cur && (
         <g>
           <line x1={x(idx)} x2={x(idx)} y1={T} y2={H - B} stroke="var(--ink3)" strokeWidth="1" strokeDasharray="2 3" />
-          <circle cx={x(idx)} cy={y(cur.outstanding)} r="6" fill="var(--card)" stroke={color} strokeWidth="3.2" />
+          <circle cx={x(idx)} cy={y(cur.outstanding)} r="6" fill="var(--card-solid)" stroke={color} strokeWidth="3.2" />
           <g transform={`translate(${Math.min(Math.max(x(idx), L + 52), W - R - 52)}, ${Math.max(y(cur.outstanding) - 30, 4)})`}>
             <rect x="-52" y="-14" width="104" height="26" rx="13" fill="var(--ink)" opacity="0.92" />
-            <text x="0" y="4" textAnchor="middle" style={{ fill: "var(--card)", fontWeight: 700, fontSize: 12 }}>
+            <text x="0" y="4" textAnchor="middle" style={{ fill: "var(--card-solid)", fontWeight: 700, fontSize: 12 }}>
               {dayLabel(cur.start)} · {compactINR(cur.outstanding)}
             </text>
           </g>
@@ -124,7 +124,7 @@ export function BarsChart({ buckets, label }: { buckets: Bucket[]; label: string
         const rh = Math.max(0, H - B - y(b.got));
         return (
           <g key={b.start}>
-            <rect x={cx - bw - 2} y={H - B - gh} width={bw} height={gh} rx={Math.min(7, bw / 2)} fill="var(--orange-fill)">
+            <rect x={cx - bw - 2} y={H - B - gh} width={bw} height={gh} rx={Math.min(7, bw / 2)} fill="var(--red-fill)">
               <title>{`${dayLabel(b.start)}: gave ${compactINR(b.given)}`}</title>
             </rect>
             <rect x={cx + 2} y={H - B - rh} width={bw} height={rh} rx={Math.min(7, bw / 2)} fill="var(--green-fill)">

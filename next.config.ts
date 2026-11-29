@@ -9,6 +9,8 @@ const nextConfig: NextConfig = {
   ...(isExport ? { output: "export" as const, images: { unoptimized: true } } : {}),
   ...(base ? { basePath: base, assetPrefix: base } : {}),
   env: { NEXT_PUBLIC_BASE_PATH: base },
+  // The microphone must be allowed for this origin (microphone=() would silently kill voice input).
+  ...(isExport ? {} : { async headers() { return [{ source: "/(.*)", headers: [{ key: "Permissions-Policy", value: "microphone=(self), camera=()" }] }]; } }),
 };
 
 export default nextConfig;

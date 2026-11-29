@@ -8,7 +8,7 @@ import { useOnline } from "@/lib/useAssistant";
 import { Bi, GlassSurface, Icon } from "./ui";
 
 const TABS = [
-  { href: "/", hi: "होम", en: "Home", icon: "mic", match: (p: string) => p === "/" },
+  { href: "/", hi: "बोलें", en: "Speak", icon: "mic", match: (p: string) => p === "/" },
   { href: "/insights", hi: "आँकड़े", en: "Insights", icon: "chart", match: (p: string) => p.startsWith("/insights") },
   { href: "/customers", hi: "खाता", en: "Khata", icon: "people", match: (p: string) => p.startsWith("/customer") },
   { href: "/settings", hi: "सेटिंग", en: "Settings", icon: "gear", match: (p: string) => p.startsWith("/settings") || p.startsWith("/verify") },
@@ -16,49 +16,23 @@ const TABS = [
 
 function TabBar() {
   const path = usePathname() || "/";
+  const { settings } = useStore();
+  const hi = settings.lang === "hi-IN";
   return (
     <GlassSurface as="nav" className="tabbar" aria-label="Main">
       {TABS.map((t) => (
         <Link key={t.href} href={t.href} className="tab" aria-current={t.match(path) ? "page" : undefined}>
           <Icon name={t.icon} size={23} />
-          <span className="l">{t.hi}<small>{t.en}</small></span>
+          <span className="l">{hi ? t.hi : t.en}</span>
         </Link>
       ))}
     </GlassSurface>
   );
 }
 
-function Sidebar() {
-  const path = usePathname() || "/";
-  const { settings, setSettings } = useStore();
-  const hi = settings.lang === "hi-IN";
-  return (
-    <GlassSurface as="aside" className="sidebar" aria-label="Sidebar">
-      <div className="brand">
-        <span className="brand-mark"><Icon name="mic" size={22} /></span>
-        <span><b>KhataVaani</b><small>बोल दिया, लिख गया</small></span>
-      </div>
-      <nav className="stack" style={{ gap: 4 }} aria-label="Main">
-        {TABS.map((t) => (
-          <Link key={t.href} href={t.href} className="nav-item" aria-current={t.match(path) ? "page" : undefined}>
-            <Icon name={t.icon} size={22} />
-            <span>{t.hi}<small>{t.en}</small></span>
-          </Link>
-        ))}
-      </nav>
-      <div className="side-foot">
-        <Link href="/verify" className="nav-item"><Icon name="shield" size={22} /><span>रिकॉर्ड जाँच<small>Verify record</small></span></Link>
-        <div className="seg" role="group" aria-label="Language">
-          <button type="button" aria-pressed={hi} onClick={() => setSettings({ lang: "hi-IN" })}>हिन्दी</button>
-          <button type="button" aria-pressed={!hi} onClick={() => setSettings({ lang: "en-IN" })}>English</button>
-        </div>
-      </div>
-    </GlassSurface>
-  );
-}
-
 function Onboarding() {
-  const { ready, settings, setSettings, loadDemo } = useStore();
+  const { ready, settings, setSettings, resetAll } = useStore();
+  const hi = settings.lang === "hi-IN";
   if (!ready || settings.onboarded) return null;
   const done = () => setSettings({ onboarded: true });
   return (
@@ -67,28 +41,27 @@ function Onboarding() {
         <div className="grab" />
         <h2 className="large-title" style={{ fontSize: 30 }}>KhataVaani</h2>
         <p className="subtitle" style={{ fontSize: 17, marginBottom: 14 }}>
-          बोलिए, खाता लिख जाएगा। <br />
-          <span style={{ fontSize: 15 }}>Speak, and your udhaar khata writes itself. Hindi, English or Hinglish.</span>
+          {hi ? "बोलिए, खाता लिख जाएगा। हिन्दी, English या Hinglish में।" : "Speak, and your udhaar khata writes itself. Hindi, English or Hinglish, and any Indian language you pick in Settings."}
         </p>
-        <div className="section-h" style={{ marginTop: 6 }}>तीन तरीके · Three things to say</div>
+        <div className="section-h" style={{ marginTop: 6 }}>{hi ? "तीन बातें बोलकर देखें" : "Three things to say"}</div>
         <div className="stack">
           {EXAMPLES.map((e) => (
             <div key={e.text} className="example">
               “{e.text}”
-              <small>{e.hi} · {e.en}</small>
+              <small>{hi ? e.hi : e.en}</small>
             </div>
           ))}
         </div>
-        <p className="mute" style={{ fontSize: 14, margin: "14px 4px" }}>
-          हर एंट्री के साथ आपकी आवाज़ सेव होती है, और एक सील-बंद चेन में जुड़ती है, ताकि बाद में कोई बदल न सके।
-          <br />Every entry keeps your voice clip and is chained, so later edits are detectable.
+        <p className="mute" style={{ fontSize: 15, margin: "14px 4px" }}>
+          {hi ? "हर एंट्री के साथ आपकी आवाज़ सेव होती है और एक चेन में जुड़ती है, ताकि बाद में कोई चुपके से बदल न सके। हमने कुछ डेमो ग्राहक डाल दिए हैं ताकि ऐप खाली न दिखे।"
+              : "Every entry keeps your voice clip and is chained, so later edits are detectable. We loaded a few demo customers so the app is not empty."}
         </p>
         <div className="stack">
-          <button type="button" className="btn primary press" onClick={() => { loadDemo().then(done); }}>
-            <Icon name="sparkle" size={20} /> <Bi hi="डेमो डेटा के साथ शुरू करें" en="Start with demo data" />
+          <button type="button" className="btn primary press" onClick={done}>
+            <Icon name="mic" size={20} /> {hi ? "शुरू करें" : "Get started"}
           </button>
-          <button type="button" className="btn gray press" onClick={done}>
-            <Bi hi="खाली शुरू करें" en="Start empty" />
+          <button type="button" className="btn gray press" onClick={() => { void resetAll().then(done); }}>
+            {hi ? "खाली खाते से शुरू करें" : "Start with an empty khata"}
           </button>
         </div>
       </GlassSurface>
@@ -98,6 +71,8 @@ function Onboarding() {
 
 function Inner({ children }: { children: ReactNode }) {
   const online = useOnline();
+  const { settings } = useStore();
+  const hi = settings.lang === "hi-IN";
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
     const reg = async () => {
@@ -116,14 +91,13 @@ function Inner({ children }: { children: ReactNode }) {
   }, []);
   return (
     <>
-      <Sidebar />
+      <div className="blobs" aria-hidden="true"><i /><i /><i /></div>
       <main className="main">
         {!online && (
           <div className="page" style={{ marginBottom: 14 }}><div className="banner" role="status">
             <Icon name="wifioff" size={22} />
             <span>
-              ऑफ़लाइन। आपका खाता और रिकॉर्डिंग सुरक्षित हैं। आवाज़ के लिए इंटरनेट चाहिए, तब तक टाइप करें।
-              <br /><span style={{ fontWeight: 500 }}>Offline. Your ledger and clips are safe. Voice needs internet; type for now.</span>
+              {hi ? "ऑफ़लाइन। आपका खाता और रिकॉर्डिंग सुरक्षित हैं। आवाज़ के लिए इंटरनेट चाहिए, तब तक टाइप करें।" : "Offline. Your ledger and clips are safe. Voice needs internet; type for now."}
             </span>
           </div></div>
         )}

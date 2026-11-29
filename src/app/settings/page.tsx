@@ -6,6 +6,10 @@ import { providerFor } from "@/lib/llm";
 import { useStore } from "@/lib/store";
 import { useOnline } from "@/lib/useAssistant";
 import { speak, voicesFor, whenVoicesReady } from "@/lib/voice";
+import { SPEECH_LANGS } from "@/lib/voiceEnv";
+import { VoiceCheck } from "@/components/VoiceCheck";
+import { authConfigured, completeSignIn, restoreSession, signInWithGoogle, signOut, type Session } from "@/lib/auth";
+import { BASE } from "@/lib/examples";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 function Group({ title, children }: { title: string; children: ReactNode }) {
@@ -38,6 +42,10 @@ export default function Settings() {
   const [installEvt, setInstallEvt] = useState<any>(null);
   const [keyDraft, setKeyDraft] = useState("");
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [session, setSession] = useState<Session | null>(null);
+  useEffect(() => {
+    void completeSignIn().then((s) => (s ? setSession(s) : restoreSession().then(setSession)));
+  }, []);
 
   useEffect(() => {
     const h = (e: Event) => { e.preventDefault(); setInstallEvt(e); };
@@ -77,10 +85,27 @@ export default function Settings() {
 
       <Group title={t("आवाज़", "Voice")}>
         <div className="row" style={{ display: "block" }}>
-          <div className="t" style={{ marginBottom: 8 }}><Bi hi="भाषा" en="Language (listening + replies)" /></div>
-          <div className="seg" role="group" aria-label="Language">
-            <button type="button" aria-pressed={settings.lang === "hi-IN"} onClick={() => setSettings({ lang: "hi-IN", voiceURI: "" })}>हिन्दी</button>
+          <div className="t" style={{ marginBottom: 8 }}><Bi hi="ऐप और जवाब की भाषा" en="App and reply language" /></div>
+          <div className="seg" role="group" aria-label="App language">
             <button type="button" aria-pressed={settings.lang === "en-IN"} onClick={() => setSettings({ lang: "en-IN", voiceURI: "" })}>English</button>
+            <button type="button" aria-pressed={settings.lang === "hi-IN"} onClick={() => setSettings({ lang: "hi-IN", voiceURI: "" })}>हिन्दी</button>
+          </div>
+        </div>
+        <div className="row" style={{ display: "block" }}>
+          <div className="t" style={{ marginBottom: 4 }}><Bi hi="सुनने की भाषा (माइक)" en="Listening language (microphone)" /></div>
+          <p className="foot" style={{ marginBottom: 10 }}>
+            {t("अपनी भाषा में बोलिए। हिन्दी, English और Hinglish सबसे अच्छा समझे जाते हैं। दूसरी भाषाओं के लिए AI कुंजी डालें (नीचे), तब हर भाषा का मतलब समझा जाएगा।",
+               "Speak in your own language. Hindi, English and Hinglish are understood best offline. For the other languages, add an AI key (below) so every sentence is understood.")}
+          </p>
+          <div className="lang-grid" role="group" aria-label="Listening language">
+            {SPEECH_LANGS.map((l) => {
+              const cur = settings.speechLang || settings.lang;
+              return (
+                <button key={l.code} type="button" aria-pressed={cur === l.code} onClick={() => setSettings({ speechLang: l.code })}>
+                  {l.native}<small>{l.english}</small>
+                </button>
+              );
+            })}
           </div>
         </div>
         <Row title={<Bi hi="जवाब बोलकर सुनाएँ" en="Speak replies aloud" />}>
@@ -107,6 +132,27 @@ export default function Settings() {
           <button type="button" className="btn small press" onClick={test}><Icon name="speaker" size={20} /> {t("आवाज़ सुनकर देखें", "Test voice")}</button>
         </div>
       </Group>
+
+      <Group title={t("खाता / साइन-इन", "Account")}>
+        <div className="row" style={{ display: "block" }}>
+          {session ? (
+            <div className="cluster" style={{ flexWrap: "nowrap" }}>
+              <span className="icon-bubble" style={{ background: "var(--green-fill)" }}><Icon name="shield" size={18} /></span>
+              <span className="grow"><span className="t" style={{ display: "block" }}>{session.user.name}</span><span className="s">{session.user.email}</span></span>
+              <button type="button" className="btn small gray press" onClick={() => void signOut().then(() => setSession(null))}>{t("साइन आउट", "Sign out")}</button>
+            </div>
+          ) : authConfigured() ? (
+            <>
+              <button type="button" className="btn primary block press" onClick={() => signInWithGoogle(`${location.origin}${BASE}/settings/`)}>{t("Google से साइन इन करें", "Sign in with Google")}</button>
+              <p className="foot" style={{ marginTop: 8 }}>{t("साइन-इन सिर्फ़ आपकी पहचान के लिए है। आपका खाता इसी डिवाइस पर रहता है।", "Sign-in only identifies you. Your ledger stays on this device.")}</p>
+            </>
+          ) : (
+            <p className="sub">{t("साइन-इन की कुंजी सेट नहीं है (NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY)। ऐप बिना साइन-इन के पूरा चलता है।", "Sign-in key not set (NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY). The app works fully without signing in.")}</p>
+          )}
+        </div>
+      </Group>
+
+      <Group title={t("आवाज़ जाँच", "Voice check")}><VoiceCheck /></Group>
 
       <Group title={t("दिखावट", "Appearance")}>
         <div className="row" style={{ display: "block" }}>
@@ -141,11 +187,11 @@ export default function Settings() {
         </div>
         {msg && <div className="row"><span className="s" style={{ color: "var(--ink)" }} role="status">{msg}</span></div>}
         <div className="row" style={{ gap: 10 }}>
-          <button type="button" className="btn gray grow press" onClick={() => loadDemo().then(() => setMsg("Demo data loaded."))}><Icon name="sparkle" size={20} /> <Bi hi="डेमो डेटा" en="Load demo data" /></button>
+          <button type="button" className="btn gray grow press" onClick={() => loadDemo().then(() => setMsg(t("डेमो डेटा लोड हो गया।", "Demo data loaded.")))}><Icon name="sparkle" size={20} /> <Bi hi="डेमो डेटा" en="Load demo data" /></button>
           {confirmReset ? (
             <button type="button" className="btn danger grow press" onClick={() => resetAll().then(() => { setConfirmReset(false); setMsg("Everything erased on this device."); })}><Bi hi="पक्का मिटाएँ?" en="Tap again to erase" /></button>
           ) : (
-            <button type="button" className="btn danger grow press" onClick={() => setConfirmReset(true)}><Icon name="trash" size={20} /> <Bi hi="सब मिटाएँ" en="Erase all" /></button>
+            <button type="button" className="btn danger grow press" onClick={() => setConfirmReset(true)}><Icon name="trash" size={20} /> <Bi hi="डेमो/सब डेटा मिटाएँ" en="Clear all data" /></button>
           )}
         </div>
       </Group>

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { AreaChart } from "@/components/charts";
 import { EntryRow, MicOrb, TurnView } from "@/components/parts";
+import { VoiceCheck } from "@/components/VoiceCheck";
 import { Avatar, Bi, Icon, PageHeader, Trend } from "@/components/ui";
 import { rupees } from "@/lib/format";
 import { EXAMPLES, MORE_CHIPS } from "@/lib/examples";
@@ -41,7 +42,8 @@ export default function Home() {
     <div className="page wide">
       <PageHeader
         hi="KhataVaani"
-        en={hi ? "बोल दिया, लिख गया" : "Say it, it is written"}
+        en="KhataVaani"
+        caption={hi ? "Say it, it is written" : "बोल दिया, लिख गया"}
         right={
           <Link href="/verify" className={`pill press ${ver ? (ver.ok ? "ok" : "bad") : ""}`} aria-label="Verify record">
             <Icon name="shield" size={18} />
@@ -50,13 +52,18 @@ export default function Home() {
         }
       />
 
-      <div className="grid two">
+      <div className="stack-lg">
         {/* ---------------- assistant ---------------- */}
         <div className="col">
           <section className="card hero rise" aria-label="Voice assistant">
-            <MicOrb status={a.status} level={a.level} onPress={a.onMic} blocked={a.voiceBlocked} />
+            <MicOrb status={a.status} level={a.level} onPress={a.onMic} blocked={a.voiceBlocked} flash={a.flash} label={hi ? "बोलें" : "Speak"} />
             <div className="status-line" aria-live="polite">{status}</div>
             <div className="heard">{a.heard && a.status !== "idle" ? `“${a.heard}”` : ""}</div>
+            <div className="cluster" style={{ justifyContent: "center", marginTop: 10 }}>
+              <button type="button" className="pill press" onClick={() => void a.playDemo()} aria-pressed={a.demoRunning}>
+                <Icon name={a.demoRunning ? "stop" : "play"} size={16} /> {a.demoRunning ? (hi ? "डेमो रोकें" : "Stop demo") : hi ? "डेमो मोड" : "Demo mode"}
+              </button>
+            </div>
             {a.speaking && (
               <button type="button" className="pill press" onClick={a.stopTalking} style={{ marginTop: 8 }}>
                 <Icon name="stop" size={16} /> {hi ? "बोलना रोकें" : "Stop speaking"}
@@ -64,7 +71,10 @@ export default function Home() {
             )}
           </section>
 
-          {(a.micNote || a.voiceBlocked) && (
+          {a.familyBanner && (
+            <div className="banner" role="alert"><Icon name="alert" size={22} /><span>{a.familyBanner}</span></div>
+          )}
+          {(a.micNote || (a.voiceBlocked && !a.familyBanner)) && (
             <div className="banner" role="alert">
               <Icon name="alert" size={22} />
               <span>
@@ -73,6 +83,10 @@ export default function Home() {
                       : "Voice is not available on this page. Open it in Chrome over https or localhost. You can type below meanwhile.")}
               </span>
             </div>
+          )}
+
+          {(a.lastError && a.failures >= 1) && (
+            <section className="inset rise" aria-label="Voice check"><VoiceCheck /></section>
           )}
 
           <form className="composer" onSubmit={(e) => { e.preventDefault(); if (a.draft.trim()) void a.submitText(a.draft); }} aria-label="Type a message">
@@ -161,7 +175,9 @@ export default function Home() {
 
           <section aria-label="Recent entries">
             <div className="section-h"><span>{hi ? "ताज़ा एंट्री" : "Recent entries"}</span></div>
-            {recent.length ? (
+            {!ready ? (
+              <div className="inset" aria-busy="true">{[0, 1, 2].map((i) => <div key={i} className="row"><span className="skel" style={{ width: 36, height: 36, borderRadius: 10 }} /><span className="grow"><span className="skel" style={{ width: "60%", height: 14, display: "block" }} /><span className="skel" style={{ width: "35%", height: 11, display: "block", marginTop: 8 }} /></span></div>)}</div>
+            ) : recent.length ? (
               <div className="inset">{recent.map((e) => <EntryRow key={e.id} e={e} reversed={reversed.has(e.id)} />)}</div>
             ) : (
               <div className="card" style={{ textAlign: "center" }}>

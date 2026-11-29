@@ -21,7 +21,7 @@ const ASK_SYSTEM =
   "You cannot change the ledger, so never claim to have saved, deleted or sent anything.";
 
 const PARSE_SYSTEM =
-  'Extract a kirana ledger command from Hindi/English/Hinglish. Reply JSON only: {"intent":"CREDIT|PAYMENT|BALANCE|DUES|UNDO|REMIND|NONE","name":"","amount":0,"items":""}. amount is rupees as a number.';
+  'Extract a kirana ledger command from any Indian language (Hindi, Bengali, Marathi, Gujarati, Tamil, Telugu, Kannada, Malayalam, Punjabi, Urdu, Odia, Assamese) or English/Hinglish, in native script or Latin letters. Write the customer name in Latin letters. Reply JSON only: {"intent":"CREDIT|PAYMENT|BALANCE|DUES|UNDO|REMIND|NONE","name":"","amount":0,"items":""}. amount is rupees as a number.';
 
 async function call(key: string, system: string, user: string, json: boolean, maxTokens: number): Promise<string | null> {
   const provider = providerFor(key);
