@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { handleUtterance, type Choice, type ClipData, type Pending, type Reply } from "./assistant";
 import { haptic } from "./format";
-import { parseCommand } from "./parser";
+import { parseCommand, parseLoose } from "./parser";
+import { fixSpeech } from "./lexicon";
 import { useStore } from "./store";
 import { norm } from "./text";
 import { ClipRecorder, speak, stopSpeaking } from "./voice";
@@ -141,8 +142,13 @@ export function useAssistant() {
   const handleHeard = useCallback(async (alts: string[], conf: number, clipP: Promise<ClipData | null>) => {
     const clip = await clipP;
     setLevel(0);
-    const text = alts.find((a) => parseCommand(norm(a), customersRef.current)) ?? alts[0];
-    if (conf > 0 && conf < 0.55) {
+    const nm = (a: string) => fixSpeech(norm(a));
+    const text = alts.find((a) => parseCommand(nm(a), customersRef.current)) ?? alts.find((a) => parseLoose(nm(a), customersRef.current)) ?? alts[0];
+    // Phones often report a low or odd confidence even for a clear sentence. A complete command (intent + amount) is
+    // trusted; entries still ask before creating a new customer and can be undone, so nothing is saved blindly.
+    const p = parseCommand(nm(text), customersRef.current);
+    const complete = !!p && (p.intent === "UNDO" || p.intent === "DUES" || p.intent === "BALANCE" || p.amount > 0);
+    if (!complete && conf > 0 && conf < 0.45) {
       // not sure what was said: save nothing, put it in the box so the owner can fix it
       setDraft(text);
       setTypedOpen(true);

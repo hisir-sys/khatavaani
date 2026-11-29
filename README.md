@@ -8,6 +8,9 @@ Built with Next.js (static export) for the Scaler × Wispr Flow **"India Runs on
 
 > **No API keys needed.** No `.env` file needed. Data never leaves the browser.
 
+### Speech vocabulary (feat/voice-vocab)
+`src/lib/lexicon.ts` maps the many ways a phone writes a ledger word onto the words the parser knows: udhaar / udhar / udhari / उधारी / debt / karz / loan, advance / एडवांस, payment / peyment / पेमेंट / भुगतान / gpay / phonepe / lautaya, "teen so" -> "teen sau", and more, in Hindi, English and Hinglish. A saved customer's name that is slightly mis-heard still resolves. When the sentence has an amount and a person but no clear verb, the app asks "Udhaar or payment?" instead of failing. A complete command is also no longer discarded just because the phone reports a low confidence score. Tests: `tests/lexicon.test.ts`.
+
 ## Run it
 
 ```bash

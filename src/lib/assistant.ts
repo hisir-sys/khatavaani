@@ -5,7 +5,8 @@ import { balanceOf, duesList, undoTarget, type Customer, type EventInput, type L
 import { findAmount } from "./numbers";
 import { askAI, parseWithAI } from "./llm";
 import { ledgerSnapshot } from "./insights";
-import { nameFromFree, parseCommand, resolveName, type Intent, type Parsed } from "./parser";
+import { fixSpeech } from "./lexicon";
+import { nameFromFree, parseCommand, parseLoose, resolveName, type Intent, type Parsed } from "./parser";
 import { answerQuestion, helpReply } from "./qa";
 import { NO, YES, nkey, norm } from "./text";
 import { num, reminderText, waLink } from "./format";
@@ -83,7 +84,7 @@ const customers = (c: Ctx): Customer[] => c.port.data().customers;
 
 /** Main entry point. `pending` is whatever the previous reply was waiting for. */
 export async function handleUtterance(raw: string, clip: ClipData | null, ctx: Ctx, pending: Pending | null): Promise<Reply> {
-  const t = norm(raw);
+  const t = fixSpeech(norm(raw));
   if (!t) return { text: T(ctx, "कुछ सुनाई नहीं दिया।", "I did not catch anything."), tone: "error", intent: "UNKNOWN" };
 
   if (pending) {
@@ -103,6 +104,22 @@ export async function handleUtterance(raw: string, clip: ClipData | null, ctx: C
   const p = parseCommand(t, customers(ctx));
   if (p) return dispatch(p, raw, clip, ctx);
 
+  // 2b. looks like an entry but the kind is unclear: ask, never guess
+  const loose = ctx.llmKey ? null : parseLoose(t, customers(ctx));
+  if (loose) {
+    const mk = (intent: Intent): (() => Promise<Reply>) => () => dispatch({ ...loose, intent }, raw, clip, ctx);
+    const amt = num(loose.amount);
+    return {
+      text: T(ctx, `${loose.name ? loose.name + " के " : ""}${amt} रुपये: उधार या पेमेंट?`, `${loose.name ? loose.name + ": " : ""}${amt} rupees. Udhaar or payment?`),
+      tone: "ask", intent: "UNKNOWN", name: loose.name, amount: loose.amount,
+      choices: [
+        { label: T(ctx, "उधार", "Udhaar"), kind: "primary", test: (x) => /udhaar|credit|liya|lena|उधार|लिया/.test(x), run: mk("CREDIT") },
+        { label: T(ctx, "पेमेंट", "Payment"), kind: "primary", test: (x) => /payment|paid|jama|diye|diya|mile|mila|पेमेंट|जमा|दिए|दिया|मिले|मिला/.test(x), run: mk("PAYMENT") },
+        no(ctx),
+      ],
+    };
+  }
+
   // 3. optional AI, only with the user's own key
   if (ctx.llmKey) {
     if (looksLikeCommand(t)) {
@@ -120,7 +137,7 @@ export async function handleUtterance(raw: string, clip: ClipData | null, ctx: C
 /** Has a number or a ledger verb: the person is probably trying to write an entry, not asking a question. */
 const looksLikeCommand = (raw: string) => {
   const t = raw.replace(/\b(19|20)\d\d\b/g, " "); // a year is not an amount
-  return /\d|udhaar|udhar|उधार|likh|लिख|jama|जमा|\b(diye|diya|mile|mila)\b|दिए|दिया|मिले|rupaye|rupees|रुपये|रुपए/.test(t);
+  return /\d|udhaar|udhar|advance|payment|उधार|likh|लिख|jama|जमा|\b(diye|diya|mile|mila)\b|दिए|दिया|मिले|rupaye|rupees|रुपये|रुपए/.test(t);
 };
 
 function notUnderstood(ctx: Ctx): Reply {

@@ -1,6 +1,7 @@
 // Rules-first intent parser for Hindi / English / Hinglish. No API key, no network.
 import { canonDev, cap, key, latin, lev, nkey, norm } from "./text";
 import { findAmount, isNumberToken } from "./numbers";
+import { LEDGER_HINT } from "./lexicon";
 import type { Customer } from "./ledger";
 
 export type Intent = "CREDIT" | "PAYMENT" | "BALANCE" | "DUES" | "UNDO" | "REMIND";
@@ -19,7 +20,8 @@ const R = (src: string) => new RegExp(canonDev(src));
 const REMIND = R("yaad dila|yaad kara|remind|whatsapp|(message|msg|sandesh) bhej|याद दिला|याद करा|रिमाइंड|व्हाट्सएप|वाट्सएप|मैसेज भेज");
 const UNDO = R("\\b(galat|undo|hatao|hata do|hatado|delete|rad kar|cancel last|remove last|mistake)\\b|गलत|हटाओ|हटा दो|रद्द");
 const DUES = R("kiska kitna|kisko kitna|kis ka kitna|kisse kitna|sabka|sab ka|sabhi ka|\\bdues\\b|who owes|kaun kaun|kitne logon|baaki list|pending list|किसका कितना|किसको कितना|सबका|सब का|बकाया लिस्ट|किस किस");
-const BALANCE = R("hisaab|hisab|balance|\\bowes?\\b|how much|kitna baaki|kitna baki|kitna bakaya|kitne baaki|baaki kitna|कितना बाकी|कितना बकाया|हिसाब|बैलेंस|बाकी कितना");
+const BALANCE = R("kitna udhaar|udhaar kitna|कितना उधार|उधार कितना|कितना udhaar|udhaar कितना|kitna उधार|उधार kitna|how much udhaar|how much debt|hisaab|hisab|balance|\\bowes?\\b|how much|kitna baaki|kitna baki|kitna bakaya|kitne baaki|baaki kitna|कितना बाकी|कितना बकाया|हिसाब|बैलेंस|बाकी कितना");
+const ADVANCE = R("\\badvance\\b|एडवांस|अडवांस");
 const CREDIT_STRONG = R("udhaar|udhar|उधार|\\bcredit\\b|\\bliya\\b|le gaya|le gayi|le gaye|ले गया|ले गए|ले गई|\\b(bought|took|buy)\\b|खरीदा|लिया");
 const RECEIVE = R("\\b(jama|paid|pay|payment|received|chuka|chukaya|chukaye|returned|wapas|mile|mila|mili|mil gaye|mil gaya|mil gayi)\\b|जमा|चुका|चुकाए|वापस|मिले|मिला|मिली|मिल गए|मिल गया");
 const GAVE = R("\\b(diye|diya|dia|diyaa|gave)\\b|दिए|दिये|दिया");
@@ -37,7 +39,7 @@ const STOP_WORDS =
     "undo cancel delete yaad dila dilao remind reminder whatsapp message msg bhej bhejo mile mila mili jama paid pay payment received gave give owes owe " +
     "dues list please plz pls haan han ha nahi nahin yes no ok okay theek thik sahi what how much does did show tell me my the a an is are to for of from " +
     "about on in at it this that with bought took buy kharida le gaya gaye gayi wapas returned chuka chukaya naam naya new customer grahak khata ledger " +
-    "account bhi bas ab fir phir total kul kuch sirf only note " +
+    "account advance bhi bas ab fir phir total kul kuch sirf only note " +
     "को ने का की के से में और है हैं कर दो दे रुपये रुपए उधार लिख हिसाब कितना किसका बाकी बताओ बता याद दिला दिए दिया जमा मेरा आज कल गलत हटाओ " +
     "मिले मिला लिया जोड़ बकाया").split(" ");
 const STOP = new Set<string>();
@@ -124,6 +126,7 @@ export function parseCommand(t: string, customers: Customer[] = []): Parsed | nu
   else if (UNDO.test(t)) intent = "UNDO";
   else if (DUES.test(t)) intent = "DUES";
   else if (BALANCE.test(t) && !amount) intent = "BALANCE";
+  else if (ADVANCE.test(t)) intent = hasKo && !hasNe ? "CREDIT" : "PAYMENT";
   else if (CREDIT_STRONG.test(t)) intent = "CREDIT";
   else if (RECEIVE.test(t)) intent = "PAYMENT";
   else if (GAVE.test(t)) intent = hasKo && !hasNe ? "CREDIT" : "PAYMENT";
@@ -142,7 +145,36 @@ export function parseCommand(t: string, customers: Customer[] = []): Parsed | nu
       }
     }
   }
+  // a slightly mis-heard saved name ("Rakesh" heard as "Rakes") still finds the customer
+  if (!name) {
+    for (const tok of tokens) {
+      if (tok.length < 4 || isNumberToken(tok) || isStop(tok) || /\d/.test(tok)) continue;
+      const k = nkey(tok);
+      const hit = customers.find((c) => lev(k, nkey(c.name)) <= (k.length >= 6 ? 2 : 1));
+      if (hit) {
+        name = hit.name;
+        break;
+      }
+    }
+  }
   return { intent, amount, items: extractItems(tokens), name, tokens };
+}
+
+/**
+ * Not a clear command but it looks like one: an amount plus a person, or a ledger word plus an amount.
+ * The assistant asks "udhaar or payment?" instead of failing. Never used to save anything on its own.
+ */
+export function parseLoose(t: string, customers: Customer[] = []): Parsed | null {
+  if (!t) return null;
+  const tokens = t.split(" ");
+  const amount = findAmount(tokens);
+  if (!amount || amount <= 0) return null;
+  let name = "";
+  const hit = customers.find((c) => tokens.some((x) => x.length >= 3 && !isNumberToken(x) && lev(nkey(x), nkey(c.name)) <= 1));
+  if (hit) name = hit.name;
+  else if (LEDGER_HINT.test(t)) name = extractName(tokens);
+  else return null;
+  return { intent: "CREDIT", amount, items: extractItems(tokens), name, tokens };
 }
 
 export type NameMatch =
