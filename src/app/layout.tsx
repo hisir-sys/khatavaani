@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   title: "KhataVaani · बोल दिया, लिख गया",
   description: "Voice-first udhaar khata for Indian kirana shops. Speak in Hindi, English or Hinglish. Every entry is hash-chained and keeps its voice clip.",
   manifest: `${BASE}/manifest.webmanifest`,
-  icons: { icon: `${BASE}/icon.svg`, apple: `${BASE}/icon-512.png` },
+  icons: { icon: `${BASE}/icon.svg`, apple: `${BASE}/icon-192.png` },
   appleWebApp: { capable: true, title: "KhataVaani", statusBarStyle: "black-translucent" },
 };
 

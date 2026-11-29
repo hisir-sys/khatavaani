@@ -1,7 +1,7 @@
 // KhataVaani service worker: the ledger lives in the browser, so the app shell just has to load offline.
 // Navigations: network first, cached copy when offline. Static assets: cache first.
-const CACHE = "khatavaani-v2";
-const ROUTES = ["./", "customers", "customer", "settings", "verify", "manifest.webmanifest", "icon.svg", "icon-512.png"];
+const CACHE = "khatavaani-v3";
+const ROUTES = ["./", "insights", "customers", "customer", "settings", "verify", "manifest.webmanifest", "icon.svg", "icon-512.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

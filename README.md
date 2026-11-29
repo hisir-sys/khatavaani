@@ -4,7 +4,7 @@ A **voice-first credit ledger (udhaar khata) for Indian kirana shops.** The owne
 staff member *speaks* in Hindi, English or Hinglish. The app saves the entry with the time and the
 **voice clip**, reads the new balance back, and keeps everything in a **tamper-evident, hash-chained log**.
 
-Built for the Scaler × Wispr Flow **"India Runs on Voice"** hackathon, Round 2 (theme: Livelihoods & small business).
+Built with Next.js (static export) for the Scaler × Wispr Flow **"India Runs on Voice"** hackathon, Round 2 (theme: Livelihoods & small business).
 
 > **No API keys needed.** No `.env` file needed. Data never leaves the browser.
 
@@ -43,7 +43,18 @@ Say: **"Ramesh ko 240 rupaye ka atta aur tel udhaar likh do"** → the app saves
 - New customer: asks for confirmation first.
 - Amounts above **₹5,000** need a spoken "haan" (or a tap).
 
+**Ask it anything about your khata** (works offline, no key): "Sabse zyada udhaar kiska hai?", "Is hafte kitna wapas aaya?",
+"Kaun paise nahi de raha?", "How is my business doing?", "Ramesh ka udhaar badh raha hai?", "18 percent of 1500".
+Say "mujhe samajh nahi aaya" / "help" and it explains step by step with tap-to-try examples. Questions it cannot answer get an honest
+*"I cannot answer that"* (with *key not set*), and nothing is saved. For open-ended questions, paste your own Anthropic or OpenAI key in
+Settings; AI-parsed entries are always confirmed before they are saved.
+
+**Insights (graphs and plain-language statistics)**: amount due over 7/30/90 days, given vs got back, collection rate, who owes most,
+late payers, and an "In simple words" card (green / yellow / red) that a child could follow: *"The udhaar pile grew by ₹920. More went out than came back."*
+
 **Other features**
+- Responsive Apple-style UI: floating glass tab bar on phones, sidebar and two-column dashboards on tablets and desktops; light and dark.
+- Voice settings: pick the reply voice, speed, and test it. The app auto-picks the best Hindi / English voice on your device.
 - Hindi number words 0–99 (Latin and Devanagari) plus *sau, hazaar, lakh, dedh, dhai, sawa, saade, paune*, and digits / Devanagari digits.
 - Typed-entry form that appears after **two failed voice attempts**, or when the mic / network / browser can't do voice, with an **offline banner**.
 - Customer screen: phone number, full history with clip playback, balance, WhatsApp reminder.
@@ -61,18 +72,21 @@ src/lib/
   numbers.ts     Hindi/Hinglish/English number words → amount
   parser.ts      rules-first intent + name parser, fuzzy name resolution
   ledger.ts      append-only events, hash chain (includes voice-clip hash), balances derived from events, verify
-  assistant.ts   conversation engine: parse → safety checks → ledger → read-back
+  assistant.ts   conversation engine: questions → parse → safety checks → ledger → read-back
+  qa.ts          offline answers about the khata, help, greetings, calculator
+  insights.ts    statistics and plain-language explanations (derived from events)
+  llm.ts         optional AI (user-pasted key): general questions + parse fallback
   voice.ts       swappable STT interface (Web Speech API impl), clip recorder + level meter, TTS
   store.tsx      localStorage (ledger) + IndexedDB (clips), backup/restore
-src/app/         Home · Khata (customers) · Customer · Settings · Verify
-src/components/  GlassSurface, mic orb with live waveform, result card, tab bar
+src/app/         Home · Insights · Khata (customers) · Customer · Settings · Verify
+src/components/  GlassSurface, mic orb with live waveform, charts (SVG), conversation turns, nav
 public/          manifest, service worker, icons
 ```
 
 - **Events are append-only.** Each event's hash = SHA-256(previous hash + id, name, type, amount, items, transcript, time, **clip hash**, reverses).
 - **Balances are never stored**, always summed from events. Undo = a reversal event.
 - A checkpoint (count + last hash) on the device also reveals entries deleted from the *end*.
-- **Design:** `GlassSurface` is a translucent layer with `backdrop-filter: blur(24px) saturate(180%)`, a hairline border and soft shadow, in light and dark mode. Springs, press-scale, haptics (`navigator.vibrate`) and a pulsing glass mic orb. This build is web-only, so the native iOS `GlassView` (expo-glass-effect) is not used.
+- **Design:** `GlassSurface` is a translucent layer with `backdrop-filter: blur(24px) saturate(180%)`, a hairline border and soft shadow, in light and dark mode. Springs, press-scale, haptics (`navigator.vibrate`) and a pulsing glass mic orb. This build is web-only (Next.js static export), so the native iOS `GlassView` is not used. A React Native / Expo port of the core logic lives on the `expo-wip` branch.
 
 ## Docker / deploy
 
@@ -81,6 +95,7 @@ public/          manifest, service worker, icons
 
 ## Limitations (honest)
 
+- **General-knowledge answers need your own AI key**; without one the app says it cannot answer. Browser voices vary by device (Chrome desktop and Android usually have good Hindi voices; swap in a premium TTS behind `speak()` in `voice.ts`).
 - **Web Speech needs internet in Chrome** (Chrome sends audio to Google). Offline, use the typed form. Safari/Firefox have little or no support.
 - Voice and the microphone need **https or localhost**. On plain http at another address the app still works, with a message and the typed form.
 - **Tamper-evident, not tamper-proof.** Someone with full control of the device can rebuild the whole chain. Keep backups elsewhere.

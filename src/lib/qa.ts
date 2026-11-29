@@ -112,7 +112,7 @@ export function helpReply(c: Ctx): Reply {
   return {
     text: T(
       c,
-      "कोई बात नहीं, मैं समझाता हूँ। नीचे नीले माइक को दबाकर बोलिए, जैसे दुकान पर किसी से बात करते हैं। मैं नाम, रकम और सामान खुद पहचान लूँगा और हर एंट्री के बाद नया हिसाब बताऊँगा। गलती हो जाए तो “गलत है, हटाओ” बोलिए। नीचे के वाक्य छूकर आज़माइए।",
+      "कोई बात नहीं, मैं समझाता हूँ। ऊपर वाले नीले माइक को दबाकर बोलिए, जैसे दुकान पर किसी से बात करते हैं। मैं नाम, रकम और सामान खुद पहचान लूँगा और हर एंट्री के बाद नया हिसाब बताऊँगा। गलती हो जाए तो “गलत है, हटाओ” बोलिए। नीचे के वाक्य छूकर आज़माइए।",
       "No problem, here is the simple way. Tap the big mic and talk like you would to a helper at the counter. I pick out the name, the amount and the items, and tell you the new balance after every entry. If something is wrong, say “galat hai, hatao”. Tap any sentence below to try it.",
     ),
     tone: "info", intent: "HELP", source: "rules", suggestions: ex,
