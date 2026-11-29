@@ -9,6 +9,16 @@ import { ClipRecorder, WebSpeechEngine, micAvailable, speak, stopSpeaking } from
 
 export type Status = "idle" | "listening" | "thinking";
 
+/** One exchange in the conversation: what the person said and what the app answered (null while thinking). */
+export interface Turn {
+  id: number;
+  said: string;
+  voice: boolean;
+  reply: Reply | null;
+}
+
+let turnId = 0;
+
 export function useOnline() {
   const [online, setOnline] = useState(true);
   useEffect(() => {
@@ -27,7 +37,8 @@ export function useOnline() {
 export function useAssistant() {
   const { port, settings, data } = useStore();
   const online = useOnline();
-  const [reply, setReply] = useState<Reply | null>(null);
+  const [thread, setThread] = useState<Turn[]>([]);
+  const [speaking, setSpeaking] = useState(false);
   const [heard, setHeard] = useState("");
   const [status, setStatus] = useState<Status>("idle");
   const [level, setLevel] = useState(0);
@@ -41,8 +52,8 @@ export function useAssistant() {
   const engine = useMemo(() => new WebSpeechEngine(), []);
   const recorder = useRef(new ClipRecorder());
   const pending = useRef<Pending | null>(null);
-  const cfg = useRef({ lang: settings.lang, llmKey: settings.llmKey, speak: settings.speak });
-  cfg.current = { lang: settings.lang, llmKey: settings.llmKey, speak: settings.speak };
+  const cfg = useRef({ lang: settings.lang, llmKey: settings.llmKey, speak: settings.speak, voiceURI: settings.voiceURI, rate: settings.rate });
+  cfg.current = { lang: settings.lang, llmKey: settings.llmKey, speak: settings.speak, voiceURI: settings.voiceURI, rate: settings.rate };
   const customersRef = useRef(data.customers);
   customersRef.current = data.customers;
 
@@ -54,38 +65,49 @@ export function useAssistant() {
   const hi = settings.lang === "hi-IN";
   const t = useCallback((h: string, e: string) => (cfg.current.lang === "hi-IN" ? h : e), []);
 
-  const present = useCallback((r: Reply, fromVoice: boolean) => {
+  const present = useCallback((r: Reply, fromVoice: boolean, id: number) => {
     pending.current = r.choices || r.free ? { choices: r.choices, free: r.free } : null;
-    setReply(r);
+    setThread((th) => th.map((x) => (x.id === id ? { ...x, reply: r } : x)));
     setStatus("idle");
     if (r.tone === "ok") haptic(18);
     if (r.tone === "error") {
       if (fromVoice) setFailures((f) => f + 1);
     } else setFailures(0);
-    if (cfg.current.speak) speak(r.spoken ?? r.text, cfg.current.lang);
+    if (cfg.current.speak) {
+      setSpeaking(true);
+      void speak(r.spoken ?? r.text, cfg.current.lang, { voiceURI: cfg.current.voiceURI, rate: cfg.current.rate }).then(() => setSpeaking(false));
+    }
+  }, []);
+
+  const begin = useCallback((said: string, voice: boolean) => {
+    const id = ++turnId;
+    setThread((th) => [...th.slice(-7), { id, said, voice, reply: null }]);
+    return id;
   }, []);
 
   const pickChoice = useCallback(async (c: Choice) => {
     pending.current = null;
     setStatus("thinking");
+    const id = begin(c.label, false);
     try {
-      present(await c.run(), false);
+      present(await c.run(), false, id);
     } catch {
-      present({ text: t("कुछ गड़बड़ हुई। कुछ सेव नहीं हुआ।", "Something went wrong. Nothing was saved."), tone: "error" }, false);
+      present({ text: t("कुछ गड़बड़ हुई। कुछ सेव नहीं हुआ।", "Something went wrong. Nothing was saved."), tone: "error" }, false, id);
     }
-  }, [present, t]);
+  }, [present, t, begin]);
 
   const run = useCallback(async (raw: string, clip: ClipData | null, fromVoice: boolean) => {
     setHeard(raw);
     setStatus("thinking");
+    const id = begin(raw, fromVoice);
     let r: Reply;
     try {
       r = await handleUtterance(raw, clip, { lang: cfg.current.lang, port, llmKey: cfg.current.llmKey || undefined }, pending.current);
     } catch {
       r = { text: t("कुछ गड़बड़ हुई। कुछ सेव नहीं हुआ।", "Something went wrong. Nothing was saved."), tone: "error", intent: "UNKNOWN" };
     }
-    present(r, fromVoice);
-  }, [port, t, present]);
+    present(r, fromVoice, id);
+  }, [port, t, present, begin]);
 
   const submitText = useCallback(async (text: string) => {
     const v = text.trim();
@@ -174,8 +196,9 @@ export function useAssistant() {
   const voiceBlocked = !voiceSupported || !micOk;
 
   return {
-    reply, heard, status, level, micNote, draft, setDraft, submitText, onMic, hi, pickChoice,
+    thread, speaking, heard, status, level, micNote, draft, setDraft, submitText, onMic, hi, pickChoice,
     showTyped, typedOpen, setTypedOpen, failures, online, voiceBlocked, voiceSupported, micOk,
-    resetReply: () => { setReply(null); pending.current = null; },
+    clearThread: () => { setThread([]); pending.current = null; stopSpeaking(); setSpeaking(false); },
+    stopTalking: () => { stopSpeaking(); setSpeaking(false); },
   };
 }

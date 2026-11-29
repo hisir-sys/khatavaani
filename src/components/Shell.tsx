@@ -9,6 +9,7 @@ import { Bi, GlassSurface, Icon } from "./ui";
 
 const TABS = [
   { href: "/", hi: "होम", en: "Home", icon: "mic", match: (p: string) => p === "/" },
+  { href: "/insights", hi: "आँकड़े", en: "Insights", icon: "chart", match: (p: string) => p.startsWith("/insights") },
   { href: "/customers", hi: "खाता", en: "Khata", icon: "people", match: (p: string) => p.startsWith("/customer") },
   { href: "/settings", hi: "सेटिंग", en: "Settings", icon: "gear", match: (p: string) => p.startsWith("/settings") || p.startsWith("/verify") },
 ];
@@ -19,10 +20,39 @@ function TabBar() {
     <GlassSurface as="nav" className="tabbar" aria-label="Main">
       {TABS.map((t) => (
         <Link key={t.href} href={t.href} className="tab" aria-current={t.match(path) ? "page" : undefined}>
-          <Icon name={t.icon} size={24} />
+          <Icon name={t.icon} size={23} />
           <span className="l">{t.hi}<small>{t.en}</small></span>
         </Link>
       ))}
+    </GlassSurface>
+  );
+}
+
+function Sidebar() {
+  const path = usePathname() || "/";
+  const { settings, setSettings } = useStore();
+  const hi = settings.lang === "hi-IN";
+  return (
+    <GlassSurface as="aside" className="sidebar" aria-label="Sidebar">
+      <div className="brand">
+        <span className="brand-mark"><Icon name="mic" size={22} /></span>
+        <span><b>KhataVaani</b><small>बोल दिया, लिख गया</small></span>
+      </div>
+      <nav className="stack" style={{ gap: 4 }} aria-label="Main">
+        {TABS.map((t) => (
+          <Link key={t.href} href={t.href} className="nav-item" aria-current={t.match(path) ? "page" : undefined}>
+            <Icon name={t.icon} size={22} />
+            <span>{t.hi}<small>{t.en}</small></span>
+          </Link>
+        ))}
+      </nav>
+      <div className="side-foot">
+        <Link href="/verify" className="nav-item"><Icon name="shield" size={22} /><span>रिकॉर्ड जाँच<small>Verify record</small></span></Link>
+        <div className="seg" role="group" aria-label="Language">
+          <button type="button" aria-pressed={hi} onClick={() => setSettings({ lang: "hi-IN" })}>हिन्दी</button>
+          <button type="button" aria-pressed={!hi} onClick={() => setSettings({ lang: "en-IN" })}>English</button>
+        </div>
+      </div>
     </GlassSurface>
   );
 }
@@ -33,7 +63,7 @@ function Onboarding() {
   const done = () => setSettings({ onboarded: true });
   return (
     <div className="scrim" role="dialog" aria-modal="true" aria-label="Welcome">
-      <GlassSurface strong className="sheet">
+      <GlassSurface className="sheet">
         <div className="grab" />
         <h2 className="large-title" style={{ fontSize: 30 }}>KhataVaani</h2>
         <p className="subtitle" style={{ fontSize: 17, marginBottom: 14 }}>
@@ -86,15 +116,16 @@ function Inner({ children }: { children: ReactNode }) {
   }, []);
   return (
     <>
-      <main className="app">
+      <Sidebar />
+      <main className="main">
         {!online && (
-          <div className="banner warn" role="status" style={{ marginBottom: 12 }}>
+          <div className="page" style={{ marginBottom: 14 }}><div className="banner" role="status">
             <Icon name="wifioff" size={22} />
             <span>
               ऑफ़लाइन। आपका खाता और रिकॉर्डिंग सुरक्षित हैं। आवाज़ के लिए इंटरनेट चाहिए, तब तक टाइप करें।
               <br /><span style={{ fontWeight: 500 }}>Offline. Your ledger and clips are safe. Voice needs internet; type for now.</span>
             </span>
-          </div>
+          </div></div>
         )}
         {children}
       </main>

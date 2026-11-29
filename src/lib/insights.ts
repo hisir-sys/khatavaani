@@ -125,6 +125,16 @@ export function dailySeries(events: LedgerEvent[], days: number, now = Date.now(
   return out;
 }
 
+/** Merge a daily series into buckets of `size` days (for 30 and 90 day charts). The last bucket may be shorter. */
+export function bucketize(series: DayPoint[], size: number): { start: number; given: number; got: number }[] {
+  const out: { start: number; given: number; got: number }[] = [];
+  for (let i = 0; i < series.length; i += size) {
+    const part = series.slice(i, i + size);
+    out.push({ start: part[0].start, given: part.reduce((s, p) => s + p.given, 0), got: part.reduce((s, p) => s + p.got, 0) });
+  }
+  return out;
+}
+
 /** Balance of one customer at the end of each of the last `days` days (oldest first). */
 export function customerSeries(events: LedgerEvent[], name: string, days: number, now = Date.now()): number[] {
   const mine = sortedByTime(events.filter((e) => key(e.name) === key(name)));

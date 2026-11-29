@@ -4,7 +4,8 @@ import { DAY, buildInsights, customerSeries, dailySeries, explain, startOfDay } 
 import { makeEvent, type EventInput, type LedgerData } from "../src/lib/ledger";
 import { askAI, providerFor } from "../src/lib/llm";
 
-const NOW = new Date("2026-11-28T15:00:00+05:30").getTime();
+// Midday today: the QA layer reads the real clock, so tests are anchored to it instead of a fixed date.
+const NOW = startOfDay(Date.now()) + 12 * 3600_000;
 const ago = (d: number) => NOW - d * DAY;
 
 async function build(rows: [string, "CREDIT" | "PAYMENT", number, number][]): Promise<LedgerData> {

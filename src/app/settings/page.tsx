@@ -1,13 +1,35 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
-import { Bi, GlassSurface, Icon } from "@/components/ui";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Bi, Icon, PageHeader } from "@/components/ui";
+import { providerFor } from "@/lib/llm";
 import { useStore } from "@/lib/store";
 import { useOnline } from "@/lib/useAssistant";
+import { speak, voicesFor, whenVoicesReady } from "@/lib/voice";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section>
+      <div className="section-h"><span>{title}</span></div>
+      <div className="inset">{children}</div>
+    </section>
+  );
+}
+
+function Row({ title, sub, children }: { title: ReactNode; sub?: string; children?: ReactNode }) {
+  return (
+    <div className="row">
+      <span className="grow"><span className="t" style={{ display: "block" }}>{title}</span>{sub && <span className="s" style={{ display: "block", whiteSpace: "normal" }}>{sub}</span>}</span>
+      {children}
+    </div>
+  );
+}
+
 export default function Settings() {
   const { settings, setSettings, data, exportBackup, importBackup, loadDemo, resetAll } = useStore();
+  const hi = settings.lang === "hi-IN";
+  const t = (h: string, e: string) => (hi ? h : e);
   const online = useOnline();
   const file = useRef<HTMLInputElement>(null);
   const [withClips, setWithClips] = useState(true);
@@ -15,12 +37,21 @@ export default function Settings() {
   const [confirmReset, setConfirmReset] = useState(false);
   const [installEvt, setInstallEvt] = useState<any>(null);
   const [keyDraft, setKeyDraft] = useState("");
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
 
   useEffect(() => {
     const h = (e: Event) => { e.preventDefault(); setInstallEvt(e); };
     window.addEventListener("beforeinstallprompt", h);
     return () => window.removeEventListener("beforeinstallprompt", h);
   }, []);
+  useEffect(() => {
+    let live = true;
+    void whenVoicesReady().then((v) => live && setVoices(v));
+    return () => { live = false; };
+  }, []);
+
+  const langVoices = voicesFor(settings.lang, voices);
+  const provider = providerFor(settings.llmKey);
 
   async function doExport() {
     const json = await exportBackup(withClips);
@@ -32,110 +63,120 @@ export default function Settings() {
     setTimeout(() => URL.revokeObjectURL(url), 2000);
     setMsg(`Backup saved (${data.events.length} entries${withClips ? ", with voice clips" : ""}).`);
   }
-
   async function doImport(f?: File) {
     if (!f) return;
     const r = await importBackup(await f.text());
     setMsg(r.message);
     if (file.current) file.current.value = "";
   }
-
-  const Row = ({ title, sub, children }: { title: React.ReactNode; sub?: string; children?: React.ReactNode }) => (
-    <div className="row">
-      <span className="grow"><span className="t" style={{ display: "block" }}>{title}</span>{sub && <span className="s" style={{ display: "block" }}>{sub}</span>}</span>
-      {children}
-    </div>
-  );
+  const test = () => void speak(hi ? "नमस्ते! रमेश का बाकी सात सौ अस्सी रुपये है।" : "Hello! Ramesh owes seven hundred and eighty rupees.", settings.lang, { voiceURI: settings.voiceURI, rate: settings.rate });
 
   return (
-    <div className="stack">
-      <header className="top">
-        <div><h1 className="large-title">सेटिंग</h1><div className="subtitle">Settings</div></div>
-      </header>
+    <div className="page">
+      <PageHeader hi="सेटिंग" en="Settings" />
 
-      <div className="section-h" style={{ marginTop: 0 }}>आवाज़ · Voice</div>
-      <div className="inset">
+      <Group title={t("आवाज़", "Voice")}>
         <div className="row" style={{ display: "block" }}>
           <div className="t" style={{ marginBottom: 8 }}><Bi hi="भाषा" en="Language (listening + replies)" /></div>
           <div className="seg" role="group" aria-label="Language">
-            <button type="button" aria-pressed={settings.lang === "hi-IN"} onClick={() => setSettings({ lang: "hi-IN" })}>हिन्दी · hi-IN</button>
-            <button type="button" aria-pressed={settings.lang === "en-IN"} onClick={() => setSettings({ lang: "en-IN" })}>English · en-IN</button>
+            <button type="button" aria-pressed={settings.lang === "hi-IN"} onClick={() => setSettings({ lang: "hi-IN", voiceURI: "" })}>हिन्दी</button>
+            <button type="button" aria-pressed={settings.lang === "en-IN"} onClick={() => setSettings({ lang: "en-IN", voiceURI: "" })}>English</button>
           </div>
         </div>
         <Row title={<Bi hi="जवाब बोलकर सुनाएँ" en="Speak replies aloud" />}>
           <button type="button" className="switch" role="switch" aria-checked={settings.speak} aria-label="Speak replies" onClick={() => setSettings({ speak: !settings.speak })} />
         </Row>
-      </div>
+        <div className="row" style={{ display: "block" }}>
+          <div className="t" style={{ marginBottom: 8 }}><Bi hi="बोलने वाली आवाज़" en="Reply voice" /></div>
+          <select className="field" value={settings.voiceURI} onChange={(e) => setSettings({ voiceURI: e.target.value })} aria-label="Reply voice">
+            <option value="">{t("अपने-आप सबसे अच्छी", "Automatic (best available)")}</option>
+            {langVoices.map((v) => <option key={v.voiceURI} value={v.voiceURI}>{v.name} · {v.lang}</option>)}
+          </select>
+          {langVoices.length === 0 && (
+            <p className="foot" style={{ marginTop: 8 }}>
+              {t("इस डिवाइस पर इस भाषा की कोई आवाज़ नहीं मिली। फ़ोन/कंप्यूटर की सेटिंग में हिन्दी वॉइस इंस्टॉल करें, या Chrome इस्तेमाल करें।", "No voice for this language was found on this device. Install one in your system settings, or use Chrome.")}
+            </p>
+          )}
+        </div>
+        <div className="row" style={{ display: "block" }}>
+          <div className="cluster" style={{ justifyContent: "space-between" }}>
+            <span className="t"><Bi hi="बोलने की रफ़्तार" en="Speaking speed" /></span>
+            <span className="foot">{settings.rate.toFixed(2)}×</span>
+          </div>
+          <input type="range" min="0.7" max="1.3" step="0.05" value={settings.rate} onChange={(e) => setSettings({ rate: parseFloat(e.target.value) })} aria-label="Speaking speed" />
+          <button type="button" className="btn small press" onClick={test}><Icon name="speaker" size={20} /> {t("आवाज़ सुनकर देखें", "Test voice")}</button>
+        </div>
+      </Group>
 
-      <div className="section-h">दिखावट · Appearance</div>
-      <div className="inset">
+      <Group title={t("दिखावट", "Appearance")}>
         <div className="row" style={{ display: "block" }}>
           <div className="seg" role="group" aria-label="Theme">
-            {(["auto", "light", "dark"] as const).map((t) => (
-              <button key={t} type="button" aria-pressed={settings.theme === t} onClick={() => setSettings({ theme: t })}>
-                {t === "auto" ? "ऑटो · Auto" : t === "light" ? "हल्का · Light" : "गहरा · Dark"}
+            {(["auto", "light", "dark"] as const).map((x) => (
+              <button key={x} type="button" aria-pressed={settings.theme === x} onClick={() => setSettings({ theme: x })}>
+                {x === "auto" ? t("ऑटो", "Auto") : x === "light" ? t("हल्का", "Light") : t("गहरा", "Dark")}
               </button>
             ))}
           </div>
         </div>
         {installEvt && (
           <Row title={<Bi hi="ऐप इंस्टॉल करें" en="Install app (works offline)" />}>
-            <button type="button" className="btn small soft press" onClick={() => installEvt.prompt()}><Icon name="download" size={18} /> Install</button>
+            <button type="button" className="btn small press" onClick={() => installEvt.prompt()}><Icon name="download" size={18} /> Install</button>
           </Row>
         )}
-      </div>
+      </Group>
 
-      <div className="section-h">डेटा · Data</div>
-      <div className="inset">
+      <Group title={t("डेटा", "Data")}>
         <Link href="/verify" className="row press">
-          <span className="icon-bubble" style={{ background: "var(--green)" }}><Icon name="shield" size={18} /></span>
+          <span className="icon-bubble" style={{ background: "var(--green-fill)" }}><Icon name="shield" size={18} /></span>
           <span className="grow"><span className="t" style={{ display: "block" }}><Bi hi="रिकॉर्ड जाँचें" en="Verify record" /></span><span className="s">Hash-chain check · {data.events.length} entries</span></span>
-          <Icon name="chevron" size={16} className="mute" />
+          <Icon name="chevron" size={16} className="chev" />
         </Link>
-        <Row title={<Bi hi="वॉइस क्लिप भी शामिल करें" en="Include voice clips in backup" />}>
+        <Row title={<Bi hi="बैकअप में वॉइस क्लिप भी" en="Include voice clips in backup" />}>
           <button type="button" className="switch" role="switch" aria-checked={withClips} aria-label="Include clips" onClick={() => setWithClips((v) => !v)} />
         </Row>
         <div className="row" style={{ gap: 10 }}>
-          <button type="button" className="btn soft press" onClick={doExport}><Icon name="download" size={20} /> <Bi hi="बैकअप" en="Export JSON" /></button>
-          <button type="button" className="btn soft press" onClick={() => file.current?.click()}><Icon name="upload" size={20} /> <Bi hi="रिस्टोर" en="Import JSON" /></button>
+          <button type="button" className="btn grow press" onClick={doExport}><Icon name="download" size={20} /> <Bi hi="बैकअप" en="Export JSON" /></button>
+          <button type="button" className="btn grow press" onClick={() => file.current?.click()}><Icon name="upload" size={20} /> <Bi hi="रिस्टोर" en="Import JSON" /></button>
           <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => doImport(e.target.files?.[0])} />
         </div>
         {msg && <div className="row"><span className="s" style={{ color: "var(--ink)" }} role="status">{msg}</span></div>}
         <div className="row" style={{ gap: 10 }}>
-          <button type="button" className="btn gray press" onClick={() => loadDemo().then(() => setMsg("Demo data loaded."))}><Icon name="sparkle" size={20} /> <Bi hi="डेमो डेटा" en="Load demo data" /></button>
+          <button type="button" className="btn gray grow press" onClick={() => loadDemo().then(() => setMsg("Demo data loaded."))}><Icon name="sparkle" size={20} /> <Bi hi="डेमो डेटा" en="Load demo data" /></button>
           {confirmReset ? (
-            <button type="button" className="btn danger press" onClick={() => resetAll().then(() => { setConfirmReset(false); setMsg("Everything erased on this device."); })}><Bi hi="पक्का मिटाएँ?" en="Tap again to erase" /></button>
+            <button type="button" className="btn danger grow press" onClick={() => resetAll().then(() => { setConfirmReset(false); setMsg("Everything erased on this device."); })}><Bi hi="पक्का मिटाएँ?" en="Tap again to erase" /></button>
           ) : (
-            <button type="button" className="btn danger press" onClick={() => setConfirmReset(true)}><Icon name="trash" size={20} /> <Bi hi="सब मिटाएँ" en="Erase all" /></button>
+            <button type="button" className="btn danger grow press" onClick={() => setConfirmReset(true)}><Icon name="trash" size={20} /> <Bi hi="सब मिटाएँ" en="Erase all" /></button>
           )}
         </div>
-      </div>
+      </Group>
 
-      <div className="section-h">वैकल्पिक AI · Optional LLM fallback</div>
-      <div className="inset">
+      <Group title={t("हर सवाल का जवाब (वैकल्पिक AI)", "Answer any question (optional AI)")}>
         <div className="row" style={{ display: "block" }}>
-          <p className="s" style={{ margin: "0 0 10px", whiteSpace: "normal" }}>
-            नियम-आधारित पार्सर बिना कुंजी के चलता है। कुंजी डालने पर, जब नियम समझ न पाएँ तब ही AI से पूछा जाएगा (वाक्य OpenAI को जाएगा)। कुंजी सिर्फ़ इसी फ़ोन में रहती है।
-            <br />The rules parser needs no key. If you paste an OpenAI key, it is only asked when rules fail (the sentence is sent to OpenAI). Stored only on this device.
+          <p className="sub" style={{ margin: "0 0 12px" }}>
+            {t(
+              "बिना कुंजी के भी ऐप आपके खाते, हिसाब, आँकड़े और मदद के सवालों के जवाब देता है। दुनिया भर के किसी भी सवाल के लिए अपनी Anthropic या OpenAI कुंजी डालें। तब सवाल और आपके खाते का छोटा सार उसी कंपनी को जाएगा। कुंजी सिर्फ़ इसी डिवाइस में रहती है।",
+              "Without a key the app already answers questions about your khata, balances, statistics and how to use it. To answer anything in the world, paste your own Anthropic or OpenAI key. Your question and a short summary of your ledger are then sent to that company. The key stays on this device only.",
+            )}
           </p>
-          <div style={{ display: "flex", gap: 10 }}>
-            <input className="field" type="password" autoComplete="off" placeholder="sk-… (optional)" value={keyDraft} onChange={(e) => setKeyDraft(e.target.value)} aria-label="OpenAI API key" />
-            <button type="button" className="btn small soft press" onClick={() => { setSettings({ llmKey: keyDraft.trim() }); setKeyDraft(""); }}>Save</button>
+          <div className="cluster" style={{ flexWrap: "nowrap" }}>
+            <input className="field" type="password" autoComplete="off" placeholder="sk-ant-… / sk-…" value={keyDraft} onChange={(e) => setKeyDraft(e.target.value)} aria-label="AI API key" />
+            <button type="button" className="btn small press" disabled={!keyDraft.trim()} onClick={() => { setSettings({ llmKey: keyDraft.trim() }); setKeyDraft(""); }}>{t("सेव", "Save")}</button>
           </div>
-          <div className="s" style={{ marginTop: 8 }}>
-            {settings.llmKey ? <>Key saved on this device. <button type="button" style={{ color: "var(--red)", fontWeight: 600, minHeight: 44 }} onClick={() => setSettings({ llmKey: "" })}>Remove</button></> : "Key not set. Rules-only mode (default)."}
+          <div className="foot" style={{ marginTop: 10 }}>
+            {settings.llmKey ? (
+              <>{provider === "anthropic" ? "Anthropic" : "OpenAI"} {t("कुंजी सेव है।", "key saved on this device.")} <button type="button" style={{ color: "var(--red)", fontWeight: 600, minHeight: 44 }} onClick={() => setSettings({ llmKey: "" })}>{t("हटाएँ", "Remove")}</button></>
+            ) : t("कुंजी सेट नहीं है। सिर्फ़ ऑफ़लाइन नियम चल रहे हैं।", "Key not set. Offline rules only (default).")}
           </div>
         </div>
-      </div>
+      </Group>
 
-      <div className="section-h">जानकारी · About</div>
-      <GlassSurface className="card">
-        <div className="t" style={{ fontWeight: 700 }}>KhataVaani · Bolo Khata</div>
-        <p className="mute" style={{ fontSize: 14, margin: "6px 0 0" }}>
-          Status: {online ? "online" : "offline"} · STT: Web Speech API (needs internet in Chrome) · Data never leaves this device.
-          Tamper-evident hash chain, not tamper-proof.
+      <section className="card">
+        <div className="headline">KhataVaani · Bolo Khata</div>
+        <p className="foot" style={{ marginTop: 6 }}>
+          {online ? "Online" : "Offline"} · Speech recognition: Web Speech API (needs internet in Chrome) · Your ledger stays on this device.
+          The hash chain is tamper-evident, not tamper-proof.
         </p>
-      </GlassSurface>
+      </section>
     </div>
   );
 }

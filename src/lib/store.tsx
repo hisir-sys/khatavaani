@@ -19,8 +19,12 @@ export interface Settings {
   theme: "auto" | "light" | "dark";
   llmKey: string;
   onboarded: boolean;
+  /** chosen text-to-speech voice ("" = best available) */
+  voiceURI: string;
+  /** speaking speed, 0.7 to 1.3 */
+  rate: number;
 }
-const DEFAULT_SETTINGS: Settings = { lang: "hi-IN", speak: true, theme: "auto", llmKey: "", onboarded: false };
+const DEFAULT_SETTINGS: Settings = { lang: "hi-IN", speak: true, theme: "auto", llmKey: "", onboarded: false, voiceURI: "", rate: 1 };
 const EMPTY: LedgerData = { customers: [], events: [] };
 
 interface StoreCtx {
@@ -160,6 +164,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const phones: Record<string, string> = { Ramesh: "9876500001", Rakesh: "9876500002", Sunita: "9876500003", Imran: "9876500004", Meena: "9876500005" };
     commit({ customers: Object.entries(phones).map(([name, phone]) => ({ name, phone })), events: [] });
     const rows: [string, "CREDIT" | "PAYMENT", number, string, number][] = [
+      ["Ramesh", "CREDIT", 420, "atta, dal", 27],
+      ["Sunita", "CREDIT", 260, "doodh, sabzi", 25],
+      ["Ramesh", "PAYMENT", 420, "", 21],
+      ["Meena", "CREDIT", 380, "chawal, tel", 19],
+      ["Sunita", "PAYMENT", 260, "", 16],
+      ["Meena", "PAYMENT", 380, "", 13],
+      ["Rakesh", "CREDIT", 310, "sabun, chai", 11],
+      ["Rakesh", "PAYMENT", 310, "", 9],
       ["Ramesh", "CREDIT", 740, "atta, tel, chawal", 6.2],
       ["Meena", "CREDIT", 300, "sabzi, doodh", 5.9],
       ["Rakesh", "CREDIT", 450, "chawal", 5.1],
