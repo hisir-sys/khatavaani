@@ -17,7 +17,8 @@ export interface Session {
   user: { id: string; email: string; name: string; avatar: string };
 }
 
-const headers = (token?: string) => ({ apikey: SUPABASE_KEY, Authorization: `Bearer ${token || SUPABASE_KEY}`, "Content-Type": "application/json" });
+// sb_publishable_ keys are not JWTs, so they go only in `apikey`; Authorization carries the user token when there is one.
+const headers = (token?: string): Record<string, string> => ({ apikey: SUPABASE_KEY, ...(token ? { Authorization: `Bearer ${token}` } : {}), "Content-Type": "application/json" });
 
 function mapUser(u: any): Session["user"] { // eslint-disable-line @typescript-eslint/no-explicit-any
   const m = u?.user_metadata ?? {};
