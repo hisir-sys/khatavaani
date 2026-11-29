@@ -47,7 +47,7 @@ export default function Home() {
         right={
           <Link href="/verify" className={`pill press ${ver ? (ver.ok ? "ok" : "bad") : ""}`} aria-label="Verify record">
             <Icon name="shield" size={18} />
-            <span>{!ver ? "…" : ver.ok ? (hi ? "रिकॉर्ड सही" : "Record verified") : hi ? "बदलाव मिला" : "Altered"}</span>
+            <span>{!ver ? "…" : ver.ok ? (hi ? "रिकॉर्ड सही" : "Verified") : hi ? "बदलाव मिला" : "Altered"}</span>
           </Link>
         }
       />

@@ -255,7 +255,7 @@ a.row:active, button.row:active { background: var(--fill); }
 .btn[disabled] { opacity: 0.45; pointer-events: none; }
 .press { transition: transform 0.2s var(--spring); }
 .press:active { transform: scale(0.97); }
-.pill { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 99px; background: var(--fill); font-weight: 600; font-size: 15px; }
+.pill { white-space: nowrap; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 99px; background: var(--fill); font-weight: 600; font-size: 15px; }
 .pill.blue { color: var(--blue); }
 .pill.ok { color: var(--green); }
 .pill.bad { color: var(--red); background: var(--red-soft); }

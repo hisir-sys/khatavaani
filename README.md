@@ -110,3 +110,12 @@ anchoring the chain head (e.g. daily WhatsApp/email digest) · more languages (M
 ## License
 
 MIT, see [LICENSE](LICENSE).
+
+## Voice reliability, languages and sign-in (latest)
+
+- **One voice controller** (`src/lib/voiceController.ts`): `recognition.start()` runs synchronously inside the tap; the optional clip recorder starts only after the browser's `audiostart` and is skipped on Android. A new recognizer per tap, double-start guard, stop after about 1.5 s of silence, one automatic retry on `no-speech`, one retry in `en-IN` on `language-not-supported`. Every error code maps to a visible message with a next step (`src/lib/voiceEnv.ts`). 30 unit tests use a mocked `SpeechRecognition`.
+- **Voice check** (Settings, and shown after a failure): secure context, SpeechRecognition support, mic permission, browser family, last error, and a live Test button.
+- **Demo mode** on Home plays the three example sentences through the real parser and ledger. Demo ledger loads on first visit; "Clear all data" never re-seeds.
+- **Listening languages**: English (base), Hindi and 11 other Indian languages. Replies are in English or Hindi. Offline rules understand Hindi, English and Hinglish best; other languages need the optional AI key.
+- **Google sign-in (optional)** via Supabase, no extra dependency. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` (public values) at build time, enable the Google provider in Supabase, and add the site URL to Supabase's redirect list. Without them the app shows "Sign-in key not set". The ledger stays on the device.
+- `Permissions-Policy: microphone=(self)` is sent by Next (Vercel) and nginx (Docker).
