@@ -30,6 +30,35 @@ function TabBar() {
   );
 }
 
+function Sidebar() {
+  const path = usePathname() || "/";
+  const { settings, setSettings } = useStore();
+  const hi = settings.lang === "hi-IN";
+  return (
+    <GlassSurface as="aside" className="sidebar" aria-label="Sidebar">
+      <div className="brand">
+        <span className="brand-mark"><Icon name="mic" size={22} /></span>
+        <span><b>KhataVaani</b><small>{hi ? "बोल दिया, लिख गया" : "Say it, it is written"}</small></span>
+      </div>
+      <nav className="stack" style={{ gap: 4 }} aria-label="Main">
+        {TABS.map((t) => (
+          <Link key={t.href} href={t.href} className="nav-item" aria-current={t.match(path) ? "page" : undefined}>
+            <Icon name={t.icon} size={22} />
+            <span>{hi ? t.hi : t.en}</span>
+          </Link>
+        ))}
+      </nav>
+      <div className="side-foot">
+        <Link href="/verify" className="nav-item"><Icon name="shield" size={22} /><span>{hi ? "रिकॉर्ड जाँच" : "Verify record"}</span></Link>
+        <div className="seg" role="group" aria-label="Language">
+          <button type="button" aria-pressed={!hi} onClick={() => setSettings({ lang: "en-IN", voiceURI: "" })}>English</button>
+          <button type="button" aria-pressed={hi} onClick={() => setSettings({ lang: "hi-IN", voiceURI: "" })}>हिन्दी</button>
+        </div>
+      </div>
+    </GlassSurface>
+  );
+}
+
 function Onboarding() {
   const { ready, settings, setSettings, resetAll } = useStore();
   const hi = settings.lang === "hi-IN";
@@ -91,6 +120,7 @@ function Inner({ children }: { children: ReactNode }) {
   }, []);
   return (
     <>
+      <Sidebar />
       <div className="blobs" aria-hidden="true"><i /><i /><i /></div>
       <main className="main">
         {!online && (

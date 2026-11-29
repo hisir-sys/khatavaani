@@ -52,7 +52,7 @@ export default function Home() {
         }
       />
 
-      <div className="stack-lg">
+      <div className="grid two">
         {/* ---------------- assistant ---------------- */}
         <div className="col">
           <section className="card hero rise" aria-label="Voice assistant">
